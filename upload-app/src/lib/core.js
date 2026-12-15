@@ -97,8 +97,9 @@ function clearAuthError() {
   authError.hidden = true;
 }
 
-export function showPasswordPrompt() {
-  clearAuthError();
+export function showPasswordPrompt(message = '') {
+  if (message) showAuthError(message);
+  else clearAuthError();
   authOverlay.style.display = 'flex';
   rememberMe.checked = shouldRemember();
   passwordInput.focus();
@@ -166,7 +167,7 @@ export async function handlePasswordSubmit() {
 const statusText = status?.querySelector('.status-text');
 const statusDismiss = status?.querySelector('.status-dismiss');
 
-function hideStatus() {
+export function hideStatus() {
   if (!status) return;
   status.hidden = true;
   status.className = 'status';

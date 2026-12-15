@@ -4,6 +4,7 @@ import {
   getAuthToken,
   showPasswordPrompt,
   showStatus,
+  hideStatus,
   escapeHtml,
   formatCurrencyAmount,
 } from './lib/core.js';
@@ -2553,13 +2554,12 @@ export function initInvoices() {
           headers: authHeaders(),
         });
         if (response.status === 401) {
-          showStatus(
-            'error',
+          hideStatus();
+          showPasswordPrompt(
             tagged
               ? `GST detection stopped after ${tagged} tagged. Sign in and try again.`
               : 'GST detection stopped. Sign in and try again.',
           );
-          showPasswordPrompt();
           return;
         }
         if (!response.ok) {

@@ -855,10 +855,14 @@ async function main() {
   await authPage.route('**/gst-tags/pending*', (route) => route.fulfill({ status: 401, json: { error: 'unauthorised' } }));
   await authPage.locator('#detectGstBtn').click();
   await authPage.locator('#authOverlay').waitFor({ state: 'visible' });
-  await authPage.waitForFunction(() => {
-    const el = document.querySelector('#status');
-    return el && el.classList.contains('error') && el.textContent.includes('GST detection stopped');
-  });
+  await authPage.locator('#authError').waitFor({ state: 'visible' });
+  assert.ok((await authPage.locator('#authError').textContent()).includes('GST detection stopped'));
+  assert.equal(await authPage.locator('#status').isVisible(), false);
+  await authPage.locator('#passwordInput').fill('test');
+  await authPage.locator('#authSubmit').click();
+  await authPage.locator('#authOverlay').waitFor({ state: 'hidden' });
+  assert.equal(await authPage.locator('#authError').isVisible(), false);
+  assert.equal(await authPage.locator('#status').isVisible(), false);
 
   const receiptFailurePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await receiptFailurePage.addInitScript(() => {
