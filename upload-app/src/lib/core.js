@@ -170,6 +170,9 @@ export async function handlePasswordSubmit() {
 
 const statusText = status?.querySelector('.status-text');
 const statusDismiss = status?.querySelector('.status-dismiss');
+const statusDetailsBtn = status?.querySelector('.status-details');
+const statusDetailsPanel = document.getElementById('statusDetails');
+const statusDetailsList = document.getElementById('statusDetailsList');
 
 function statusSlot(name) {
   return document.querySelector(`[data-status-slot="${name}"]`);
@@ -195,24 +198,56 @@ export function placeStatus() {
   if (status && slot && status.parentElement !== slot) slot.append(status);
 }
 
+function clearStatusDetails() {
+  if (statusDetailsList) statusDetailsList.replaceChildren();
+  if (statusDetailsBtn) {
+    statusDetailsBtn.hidden = true;
+    statusDetailsBtn.setAttribute('aria-expanded', 'false');
+  }
+  if (statusDetailsPanel) statusDetailsPanel.hidden = true;
+}
+
+// `details` is the per-file list behind a one-line summary. It opens in the
+// page flow, so it pushes Upload receipts down instead of covering it.
+function setStatusDetails(details) {
+  clearStatusDetails();
+  if (!details?.length || !statusDetailsBtn || !statusDetailsList) return;
+  for (const item of details) {
+    const line = document.createElement('li');
+    line.textContent = String(item);
+    statusDetailsList.append(line);
+  }
+  statusDetailsBtn.hidden = false;
+}
+
 function hideStatus() {
   if (!status) return;
   promptStatusShown = false;
   status.hidden = true;
   status.className = 'status';
   if (statusText) statusText.textContent = '';
+  clearStatusDetails();
 }
 
 if (statusDismiss) {
   statusDismiss.addEventListener('click', hideStatus);
 }
 
-export function showStatus(type, message) {
+if (statusDetailsBtn && statusDetailsPanel) {
+  statusDetailsBtn.addEventListener('click', () => {
+    const open = statusDetailsPanel.hidden;
+    statusDetailsPanel.hidden = !open;
+    statusDetailsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+}
+
+export function showStatus(type, message, details) {
   if (!status) return;
   promptStatusShown = false;
   status.className = `status ${type}`;
   if (statusText) statusText.textContent = message;
   else status.textContent = message;
+  setStatusDetails(details);
   placeStatus();
   status.hidden = false;
 }

@@ -40,7 +40,7 @@
   --warn-soft: #fff6e1;
   --warn-border: #f3d58e;
 
-  --danger: #dc2626;
+  --danger: #c22525;
   --danger-soft: #fdeceb;
   --danger-border: #f4bdb9;
 
@@ -309,7 +309,7 @@ h2 > span {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
-  color: var(--text-3);
+  color: var(--text-2);
   flex-shrink: 0;
   white-space: nowrap;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
@@ -325,15 +325,22 @@ h2 > span {
   min-width: 92px;
 }
 
+/* Select and Deselect share one width, so ticking a claim does not move the row. */
+.claim-link-btn {
+  min-width: 112px;
+}
+
 .delete-btn {
   min-width: 84px;
 }
 
+.inv-unlink-icon,
 .link-btn svg,
 .delete-btn svg,
 .inv-eye-icon {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 
 .link-btn:hover {
@@ -776,8 +783,29 @@ select {
   overflow-wrap: anywhere;
 }
 
-.status-dismiss {
+.status-dismiss,
+.status-details {
   flex-shrink: 0;
+}
+
+.status-details-panel {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.status-details-panel ul {
+  margin: 0;
+  padding-left: 1.15em;
+}
+
+.status-details-panel li + li {
+  margin-top: 4px;
 }
 
 .status.success {
@@ -1075,6 +1103,23 @@ select {
   }
 }
 
+/* Tablet: the four actions sit under the suggestion instead of crowding it. */
+@media (max-width: 1100px) {
+  .match-review-item {
+    grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      "claim arrow receipt"
+      "meta meta meta"
+      "alt alt alt"
+      "actions actions actions";
+  }
+
+  .match-review-row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
+  }
+}
+
 /* ---------- Mobile tab toggle (hidden on desktop) ---------------------- */
 .tab-toggle {
   display: none;
@@ -1344,7 +1389,7 @@ select {
 }
 
 .receipt-name {
-  word-break: break-all;
+  overflow-wrap: break-word;
 }
 
 .todo-desc,
@@ -2072,6 +2117,8 @@ body.selecting .claims-view {
   color: #fff;
   font-size: 0.86rem;
   font-weight: 700;
+  /* "Confirm & next" and "Confirm & close" take the same space. */
+  min-width: 172px;
 }
 
 .preview-review-btn[aria-pressed="false"] {
@@ -2320,10 +2367,15 @@ body.selecting .claims-view {
 
 .invoice-section-table-wrap {
   overflow-x: auto;
+  max-width: 100%;
+  /* The table is at least 1200px so Memo keeps a column. The scroll stays
+     inside the section instead of widening the page. */
+  contain: inline-size;
 }
 
 .invoice-doc-table {
   width: 100%;
+  min-width: 1200px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.86rem;
@@ -2334,6 +2386,7 @@ body.selecting .claims-view {
 .invoice-doc-table .col-actions { width: 212px; text-align: left; }
 .invoice-doc-table .col-date { width: 104px; }
 .invoice-doc-table .col-payee { width: 140px; }
+.invoice-doc-table .col-memo { width: 168px; }
 .invoice-doc-table .col-account { width: 210px; }
 .invoice-doc-table .col-type { width: 116px; }
 .invoice-doc-table .col-tax { width: 150px; }
@@ -2604,10 +2657,6 @@ body.selecting .claims-view {
   background: var(--success);
   border-color: var(--success);
   color: #fff;
-}
-
-.inv-unlink-btn {
-  font-size: 0.95rem;
 }
 
 .inv-unlink-btn:hover {
@@ -3142,8 +3191,33 @@ body.selecting .claims-view {
   .preview-header {
     padding-top: max(12px, env(safe-area-inset-top, 0px));
     padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
+
+  .preview-filename {
+    order: -1;
+    flex: 1 0 100%;
+    margin-right: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    overflow-wrap: break-word;
+  }
+
+  .preview-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "amount amount"
+      "state action";
+    align-items: center;
+    gap: 10px 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .preview-amount-editor { grid-area: amount; }
+  .preview-review-state { grid-area: state; }
+  .preview-review-btn { grid-area: action; }
 
   .preview-content {
     max-height: calc(100vh - 80px);
@@ -3283,6 +3357,11 @@ body.selecting .claims-view {
   .invoice-section-table-wrap {
     overflow-x: visible;
     margin-top: 0 !important;
+    contain: none;
+  }
+
+  .invoice-doc-table {
+    min-width: 0;
   }
 
   .invoice-doc-table thead {
@@ -3440,13 +3519,35 @@ body.selecting .claims-view {
 
   .invoice-doc-table tbody td.col-actions {
     width: auto;
-    justify-content: flex-end;
+    justify-content: flex-start;
     align-items: center;
     flex-wrap: wrap;
     padding-top: 8px;
     margin-top: 4px;
     border-top: 1px solid var(--border);
   }
+
+  /* Preview and Review on the first row. Unlink and the source on the second,
+     so neither runs past the card. */
+  .inv-action-stack {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: center;
+    gap: 6px 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .inv-row-actions {
+    display: contents;
+  }
+
+  .inv-preview-btn { grid-column: 1; grid-row: 1; }
+  .inv-review-btn { grid-column: 2; grid-row: 1; }
+  .inv-unlink-btn { grid-column: 1; grid-row: 2; justify-self: start; }
+  .inv-action-stack > .inv-source-label { grid-column: 2; grid-row: 2; min-width: 0; }
+  .inv-action-stack > a.inv-source-link:not(.inv-source-label) { grid-column: 1 / -1; grid-row: 3; }
 
   .invoice-doc-table tbody td.empty-state {
     display: block;
@@ -3561,8 +3662,24 @@ body.selecting .claims-view {
     grid-row: 2;
     justify-self: start;
     justify-content: flex-start;
-    flex-wrap: wrap;
+    flex-wrap: nowrap;
     max-width: 100%;
+    gap: 6px;
+  }
+
+  /* The words sit beside Settings on a wide header. Here they would push the
+     theme button onto its own row and make the sticky header about 200px tall,
+     so the dot carries the warning and the words stay for the button name. */
+  .settings-attention-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
   }
 
   .app-nav {
@@ -3576,7 +3693,42 @@ body.selecting .claims-view {
   }
 
   .backend-picker select {
-    max-width: 120px;
+    max-width: 104px;
+  }
+
+  .btn-theme-toggle {
+    min-width: 84px;
+  }
+
+  /* Three labelled buttons do not fit one row. Link selected keeps the first
+     row. Mark ready and Cancel keep the second, including while disabled. */
+  .action-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .action-buttons #confirmSelection {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .action-buttons #markReadySelection,
+  .action-buttons #cancelSelection {
+    width: 100%;
+  }
+
+  .action-buttons #cancelSelection {
+    grid-column: 1 / -1;
+  }
+
+  .action-buttons #markReadySelection:not([hidden]) ~ #cancelSelection {
+    grid-column: 2;
+  }
+
+  body.selecting .claims-view {
+    padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -3610,6 +3762,13 @@ body.selecting .claims-view {
 
 :root[data-theme="dark"] .status.error {
   color: #fca5a5;
+}
+
+/* The dark-theme green is bright. White text on it is about 1.7:1. */
+:root[data-theme="dark"] .inv-review-btn.is-reviewed,
+:root[data-theme="dark"] .preview-review-btn:not([aria-pressed="false"]),
+:root[data-theme="dark"] .inv-edit-confirm {
+  color: #052e16;
 }
 
 /* Reduced motion */

@@ -15,8 +15,8 @@ import {
   getReceiptDisplayName,
   getComparableReceiptAmounts,
 } from './lib/match.js';
-import { openPreview, closePreview } from './lib/preview.js?v=20261215-computer-use';
-import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261215-computer-use';
+import { openPreview, closePreview } from './lib/preview.js?v=20261215-ui-polish';
+import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261215-ui-polish';
 
 const claimsView = document.getElementById('claimsView');
 const navClaims = document.getElementById('navClaims');
@@ -51,6 +51,7 @@ const INVOICE_SORT_OPTIONS = [
   { value: 'description-asc', label: 'Description A-Z' },
 ];
 const EYE_ICON = '<svg class="inv-eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const UNLINK_ICON = '<svg class="inv-unlink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/><path d="M4 20L20 4"/></svg>';
 
 let invoiceLines = [];
 let invoicePartyDisplay = 'source';
@@ -871,7 +872,7 @@ function renderInvoiceLineRow(line, accounts) {
               <span class="inv-review-check" aria-hidden="true">✓</span>
               <span class="icon-btn-label">${reviewed ? 'Reviewed' : 'Review'}</span>
             </button>
-            <button type="button" class="inv-unlink-btn" title="Unlink from invoice list" aria-label="Unlink from invoice list"><span aria-hidden="true">⛔</span><span class="icon-btn-label">Unlink</span></button>
+            <button type="button" class="inv-unlink-btn" title="Unlink from invoice list" aria-label="Unlink from invoice list">${UNLINK_ICON}<span class="icon-btn-label">Unlink</span></button>
           </div>
           ${invoiceSourceHtml(line)}
           ${invoiceID ? `<a class="inv-source-link" href="https://go.xero.com/AccountsPayable/Edit.aspx?InvoiceID=${encodeURIComponent(invoiceID)}" target="_blank" rel="noopener noreferrer">Draft pushed</a>` : ''}

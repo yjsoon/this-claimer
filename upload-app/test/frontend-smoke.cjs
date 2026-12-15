@@ -1111,7 +1111,7 @@ async function main() {
 
   await previewRows.last().locator('.inv-review-btn').click();
   await previewRows.first().locator('.inv-preview-btn').click();
-  await navigationPage.getByRole('button', { name: 'Confirm invoice line and advance; close after the last line' }).waitFor();
+  await navigationPage.getByRole('button', { name: 'Confirm invoice line and open the next one' }).waitFor();
   await navigationPage.locator('#previewReviewBtn').dblclick();
   assert.equal(await previewRows.first().locator('.inv-review-btn').getAttribute('aria-pressed'), 'true', 'tick must confirm the original line');
   assert.equal(await navigationPage.locator('#previewOverlay.active').count(), 1, 'tick should keep the next preview open');
@@ -1716,7 +1716,7 @@ async function main() {
   await badgePage.locator('.invoice-section .inv-preview-btn').first().click();
   await badgePage.waitForSelector('#previewOverlay.active');
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261215-computer-use');
+    const { loadReceipts } = await import('/claims.js?v=20261215-ui-polish');
     await loadReceipts();
   });
   await badgePage.waitForSelector('#previewOverlay:not(.active)');
@@ -1796,7 +1796,7 @@ async function main() {
   badgePage.removeListener('dialog', acceptPendingBill);
   delete badgeState.holdInvoiceSave;
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261215-computer-use');
+    const { loadReceipts } = await import('/claims.js?v=20261215-ui-polish');
     await loadReceipts();
   });
   assert.equal(await badgePush.isDisabled(), true, 'background refresh must preserve the in-flight push lock');

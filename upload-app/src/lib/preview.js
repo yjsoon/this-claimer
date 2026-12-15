@@ -40,6 +40,15 @@ function updatePreviewReview(reviewed) {
   if (previewReviewState) previewReviewState.textContent = reviewed ? 'Reviewed' : 'Not reviewed';
 }
 
+// The click confirms this line, then opens the next one or closes on the last.
+function updatePreviewConfirm(hasNext) {
+  const label = previewReviewBtn.querySelector('.icon-btn-label');
+  if (label) label.textContent = hasNext ? 'Confirm & next' : 'Confirm & close';
+  previewReviewBtn.setAttribute('aria-label', hasNext
+    ? 'Confirm invoice line and open the next one'
+    : 'Confirm invoice line and close');
+}
+
 function clearPreviewMedia() {
   for (const media of [previewImage, previewPdf]) {
     media.onload = null;
@@ -63,6 +72,7 @@ export async function openPreview(key, displayName, { amount = 0, onAmountChange
   previewAmountValue = amount;
   previewAmountInput.value = amount.toFixed(2);
   updatePreviewReview(reviewed);
+  updatePreviewConfirm(hasNext);
   previewReview.hidden = !previewReviewAction;
   previewOverlay.classList.toggle('has-review-action', Boolean(previewReviewAction));
   previewOverlay.classList.add('active');

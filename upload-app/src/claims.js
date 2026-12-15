@@ -44,7 +44,7 @@ import {
   describeMatchReason,
   makeSuggestionPairId,
 } from './lib/match.js';
-import { openPreview } from './lib/preview.js?v=20261215-computer-use';
+import { openPreview } from './lib/preview.js?v=20261215-ui-polish';
 import { getAiStatus, isClaudeConfigured, loadAiSettings } from './ai.js?v=20261015-ai';
 
 const dropzone = document.getElementById('dropzone');
@@ -221,10 +221,9 @@ async function uploadFile(file) {
   return response.json();
 }
 
-// Truncate error list for display
-function formatErrors(errors, max = 3) {
-  if (errors.length <= max) return errors.join(', ');
-  return errors.slice(0, max).join(', ') + ` ... and ${errors.length - max} more`;
+// One line for the count. The file names open from Details, in the page flow.
+function reportUploadResult(successCount, errors) {
+  showStatus('error', `${successCount} uploaded, ${errors.length} failed`, errors);
 }
 
 // Upload files in parallel with pre-validation
@@ -241,7 +240,7 @@ async function uploadFiles(files) {
   const validationErrors = validated.filter((v) => v.error).map((v) => v.error);
 
   if (validFiles.length === 0) {
-    showStatus('error', formatErrors(validationErrors));
+    reportUploadResult(0, validationErrors);
     return;
   }
 
@@ -251,15 +250,18 @@ async function uploadFiles(files) {
   const results = await Promise.allSettled(validFiles.map(uploadFile));
 
   const successCount = results.filter((r) => r.status === 'fulfilled').length;
-  const failures = results.filter((r) => r.status === 'rejected');
+  const failures = results.flatMap((result, index) => (
+    result.status === 'rejected'
+      ? [`${validFiles[index].name}: ${result.reason?.message || 'Upload failed'}`]
+      : []
+  ));
 
   if (failures.length === 0 && skippedCount === 0) {
     showStatus('success', `Uploaded ${successCount} receipt(s)`);
   } else if (failures.length === 0) {
     showStatus('success', `Uploaded ${successCount}, skipped ${skippedCount} invalid`);
   } else {
-    const errorMsgs = failures.map((r) => r.reason.message);
-    showStatus('error', `${successCount} uploaded, ${failures.length} failed: ${formatErrors(errorMsgs)}`);
+    reportUploadResult(successCount, [...validationErrors, ...failures]);
   }
 
   // Refresh list after upload
@@ -1099,7 +1101,7 @@ function renderMatchReview() {
   matchReviewCount.textContent = `(${matchSuggestions.length})`;
   if (acceptAllClearBtn) {
     acceptAllClearBtn.hidden = clearCount === 0;
-    acceptAllClearBtn.textContent = clearCount > 0 ? `Accept all clear (${clearCount})` : 'Accept all clear';
+    acceptAllClearBtn.textContent = clearCount > 0 ? `Accept clear matches (${clearCount})` : 'Accept clear matches';
     acceptAllClearBtn.disabled = matchAcceptInFlight || clearCount === 0;
   }
   if (clearDismissedMatchesBtn) {
@@ -1431,11 +1433,17 @@ function applyLinkingHighlights() {
 
   todoList.querySelectorAll('.claim-link-btn').forEach((linkBtn) => {
     const selecting = linkingSource === 'receipt';
-    const description = selecting ? 'Select this claim' : 'Link receipts to this claim';
+    const selected = selecting && selectedClaimIds.has(linkBtn.closest('.todo-item')?.dataset.claimId);
+    const label = !selecting ? 'Link' : selected ? 'Deselect' : 'Select';
+    const description = !selecting
+      ? 'Link receipts to this claim'
+      : selected
+        ? 'Deselect this claim'
+        : 'Select this claim';
     linkBtn.title = description;
     linkBtn.setAttribute('aria-label', description);
     const text = linkBtn.querySelector('.icon-btn-label');
-    if (text) text.textContent = selecting ? 'Select' : 'Link';
+    if (text) text.textContent = label;
   });
 
   todoList.querySelectorAll('.todo-item[data-claim-id]').forEach((li) => {
