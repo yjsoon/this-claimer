@@ -1735,6 +1735,19 @@ body.selecting .claims-view {
   font-size: 1.05rem;
 }
 
+.auth-error {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius);
+  border: 1px solid var(--danger-border);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.86rem;
+  font-weight: 500;
+  line-height: 1.4;
+  text-align: left;
+}
+
 .auth-modal input[type="password"] {
   width: 100%;
   padding: 10px 12px;

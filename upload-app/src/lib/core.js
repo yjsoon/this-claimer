@@ -10,6 +10,7 @@ import {
 
 const status = document.getElementById('status');
 const authOverlay = document.getElementById('authOverlay');
+const authError = document.getElementById('authError');
 const passwordInput = document.getElementById('passwordInput');
 const rememberMe = document.getElementById('rememberMe');
 const themeToggle = document.getElementById('themeToggle');
@@ -84,13 +85,27 @@ export function authHeaders() {
   return token ? { 'X-Auth-Token': token } : {};
 }
 
+function showAuthError(message) {
+  if (!authError) return;
+  authError.textContent = message;
+  authError.hidden = false;
+}
+
+function clearAuthError() {
+  if (!authError) return;
+  authError.textContent = '';
+  authError.hidden = true;
+}
+
 export function showPasswordPrompt() {
+  clearAuthError();
   authOverlay.style.display = 'flex';
   rememberMe.checked = shouldRemember();
   passwordInput.focus();
 }
 
 export function hidePasswordPrompt() {
+  clearAuthError();
   authOverlay.style.display = 'none';
 }
 
@@ -109,7 +124,7 @@ export async function checkAuth() {
     if (response.status === 429) {
       // Locked out for a few minutes: keep the saved password, it may be right.
       showPasswordPrompt();
-      showStatus('error', 'Too many attempts. Try again in a few minutes.');
+      showAuthError('Too many attempts. Try again in a few minutes.');
       return false;
     }
     if (response.status === 401) {
@@ -127,6 +142,7 @@ export async function handlePasswordSubmit() {
   const password = passwordInput.value.trim();
   if (!password) return;
 
+  clearAuthError();
   setAuthToken(password, rememberMe.checked);
 
   try {
@@ -135,14 +151,15 @@ export async function handlePasswordSubmit() {
     });
     if (response.status === 401 || response.status === 429) {
       clearAuthToken();
-      showStatus('error', response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
+      showAuthError(response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
       passwordInput.value = '';
+      passwordInput.focus();
       return;
     }
     hidePasswordPrompt();
     onAuthSuccess();
   } catch {
-    showStatus('error', 'Connection failed');
+    showAuthError('Connection failed');
   }
 }
 

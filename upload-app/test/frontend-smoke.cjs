@@ -844,9 +844,21 @@ async function main() {
   const authPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await setupMockApi(authPage);
   await authPage.goto(`http://127.0.0.1:${port}/invoices`, { waitUntil: 'networkidle' });
+  await authPage.locator('#passwordInput').fill('wrong');
+  await authPage.locator('#authSubmit').click();
+  await authPage.locator('#authError').waitFor({ state: 'visible' });
+  assert.equal((await authPage.locator('#authError').textContent()).trim(), 'Invalid password');
   await authPage.locator('#passwordInput').fill('test');
   await authPage.locator('#authSubmit').click();
   await authPage.waitForSelector('.invoice-section[data-bucket="nongst"] tr[data-id]');
+  assert.equal(await authPage.locator('#authError').isVisible(), false);
+  await authPage.route('**/gst-tags/pending*', (route) => route.fulfill({ status: 401, json: { error: 'unauthorised' } }));
+  await authPage.locator('#detectGstBtn').click();
+  await authPage.locator('#authOverlay').waitFor({ state: 'visible' });
+  await authPage.waitForFunction(() => {
+    const el = document.querySelector('#status');
+    return el && el.classList.contains('error') && el.textContent.includes('GST detection stopped');
+  });
 
   const receiptFailurePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await receiptFailurePage.addInitScript(() => {
