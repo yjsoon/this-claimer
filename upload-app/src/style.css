@@ -2375,9 +2375,9 @@ body.selecting .claims-view {
 
 .invoice-doc-table {
   width: 100%;
-  /* 1094px is this section's inner width at a 1180px window. From there up the
-     table grows with the section, so Amount and Total stay on screen. */
-  min-width: 1094px;
+  /* 1079px is this section's inner width at a 1180px window once a classic
+     15px scrollbar is in the way. Overlay scrollbars have room to spare. */
+  min-width: 1079px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.86rem;
@@ -2391,7 +2391,7 @@ body.selecting .claims-view {
 .invoice-doc-table .col-memo { width: 168px; }
 .invoice-doc-table .col-account { width: 104px; }
 .invoice-doc-table .col-type { width: 116px; }
-.invoice-doc-table .col-tax { width: 150px; }
+.invoice-doc-table .col-tax { width: 135px; }
 .invoice-doc-table .col-amount { width: 100px; }
 
 .invoice-doc-table th,
