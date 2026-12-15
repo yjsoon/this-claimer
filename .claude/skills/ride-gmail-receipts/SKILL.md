@@ -9,7 +9,6 @@ Export Grab and Gojek ride receipts from `yjsoon@gmail.com` without browser auto
 
 ## Prerequisites
 
-- Run from `tools/claim-manager`.
 - `gog` is installed and authenticated for `yjsoon@gmail.com`.
 - `scripts/` dependencies are installed with `npm install`.
 - Do not send mail from this skill.

@@ -10,7 +10,7 @@ All endpoints require the `X-Auth-Token` header, except the OAuth redirect targe
 - `PATCH /receipt/:key/link` - Link receipt to a transaction
 - `PATCH /receipt/:key/receipt-date` - Set/clear manual receipt date override (`YYYY-MM-DD`)
 - `GET|PATCH /receipt/:key/invoice-edits` - Read/update shared manual invoice line overrides (see below)
-- `POST /receipt/:key/tag-amount` - Run Gemini amount tagging for one receipt
+- `POST /receipt/:key/tag-amount` - Run amount tagging for one receipt
 - `POST /amount-tags/pending?limit=3` - Tag a batch of pending receipts
 - `GET /agent/unclaimed-expenditures?backend=howmuch|ynab` - Agent report of TODO claims without linked receipts (HowMuch is the default)
 - `POST /xero/connect` · `GET /xero/callback` · `GET /xero/status` · `POST /xero/disconnect` · `GET /xero/meta` · `POST /xero/invoices/push` - Xero integration for the Invoices tab (see [usage](usage.md#xero-invoices))

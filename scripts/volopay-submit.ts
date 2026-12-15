@@ -18,7 +18,6 @@ interface ClaimData {
   amount: number;
   currency?: string; // defaults to SGD
   date: string; // YYYY-MM-DD
-  volopayCategory?: string; // defaults to "Software"
   memo: string;
   xeroCategory: string; // e.g., "Computer Software (463)"
   xeroTaxCode: string; // e.g., "INPUTY24:Standard-Rated Purchases"
@@ -108,7 +107,6 @@ async function submitClaim(page: Page, claim: ClaimData) {
 
   // === VOLOPAY CATEGORY ===
   console.log('  Selecting Volopay category...');
-  const category = claim.volopayCategory || 'Other';
   // Scroll to make category visible
   await page.mouse.wheel(0, 200);
   await page.waitForTimeout(300);

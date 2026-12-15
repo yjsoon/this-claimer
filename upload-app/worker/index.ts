@@ -1872,45 +1872,6 @@ async function buildClaimAttachments(
   return { uploads, warnings };
 }
 
-async function buildClaimReceiptPdf(
-  env: Env,
-  lineItems: PushLineItem[],
-  bucketLabel: string
-): Promise<{ name: string; bytes: Uint8Array; warnings: string[] }> {
-  const warnings: string[] = [];
-  const seen = new Set<string>();
-  const files: ReceiptFile[] = [];
-
-  for (const li of lineItems) {
-    if (!li.receiptKey || seen.has(li.receiptKey)) continue;
-    seen.add(li.receiptKey);
-    const file = await loadReceiptFile(env, li.receiptKey, `${li.date || ''} ${li.description || ''}`);
-    if (!file) {
-      warnings.push(`Receipt not found, skipped: ${li.receiptKey}`);
-      continue;
-    }
-    if (!EMBEDDABLE_MIME.has(file.mime)) {
-      warnings.push(`Not included (${file.mime}); download/upload separately: ${file.name}`);
-      continue;
-    }
-    files.push(file);
-  }
-
-  if (files.length === 0) {
-    throw new Error('No PDF/JPG/PNG receipts are available to compile.');
-  }
-
-  const { bytes, skipped } = await buildCombinedPdf(files);
-  for (const s of skipped) warnings.push(`Could not embed ${s} into the combined PDF.`);
-  if (bytes.byteLength === 0) throw new Error('The compiled receipts PDF was empty.');
-
-  return {
-    name: `${bucketLabel} receipts.pdf`,
-    bytes,
-    warnings,
-  };
-}
-
 type YnabClaimResult = { status: 'claimed' | 'skipped' | 'failed'; detail?: string };
 type ClaimLine = PushLineItem & { ynabClaimId: string };
 
@@ -2954,42 +2915,6 @@ export default {
         }
       }
 
-      // POST /xero/invoices/receipts-pdf - compile selected receipts into one PDF
-      // for manual upload in Xero when direct attachment upload is unsuitable.
-      if (path === '/xero/invoices/receipts-pdf' && request.method === 'POST') {
-        try {
-          const body = (await request.json()) as {
-            bucket?: string;
-            lineItems?: PushLineItem[];
-          };
-          const lineItems = parsePushLineItems(body.lineItems);
-          if (lineItems.length === 0) {
-            return new Response(JSON.stringify({ error: 'No valid line items to compile' }), {
-              status: 400,
-              headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-            });
-          }
-
-          const bucketLabel = body.bucket === 'gst' ? 'GST' : body.bucket === 'transport' ? 'Transport' : 'Non-GST';
-          const compiled = await buildClaimReceiptPdf(env, lineItems, `${bucketLabel} ${singaporeToday()}`);
-          const headers = new Headers(corsHeaders);
-          headers.set('Content-Type', 'application/pdf');
-          headers.set('Content-Disposition', `attachment; filename="${compiled.name}"`);
-          if (compiled.warnings.length) {
-            headers.set('X-Receipt-Warnings', compiled.warnings.slice(0, 10).join(' | ').replace(/[^\x20-\x7E]/g, '?'));
-          }
-          const bodyBytes = new ArrayBuffer(compiled.bytes.byteLength);
-          new Uint8Array(bodyBytes).set(compiled.bytes);
-          return new Response(bodyBytes, { headers });
-        } catch (err) {
-          const message = err instanceof Error ? err.message : 'Failed to compile receipts PDF';
-          return new Response(JSON.stringify({ error: message }), {
-            status: err instanceof ClaimsBackendInputError ? 400 : 502,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-      }
-
       // POST /xero/invoices/mark-claimed - after the draft bill and receipts
       // have been reviewed, tag receipts as invoiced and flip linked claim TODOs.
       if (path === '/xero/invoices/mark-claimed' && request.method === 'POST') {
@@ -3113,7 +3038,7 @@ export default {
           // which reads like already reimbursed. HowMuch/YNAB stay TODO until /mark-claimed.
           // Bill date in Singapore time — toISOString() is UTC and would backdate
           // the bill by a day when pushing between 00:00 and 07:59 SGT.
-          const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Singapore' }).format(new Date());
+          const today = singaporeToday();
           const dueDate = addCalendarDays(today, 30);
           // Include claim identity: equal amounts/descriptions on a shared receipt
           // can still be distinct bill lines. An exact retry keeps the same key.

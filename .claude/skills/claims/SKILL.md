@@ -343,7 +343,6 @@ echo '{"merchant":"...","amount":99.99,...}' | npm run submit
   "merchant": "Lovable Labs Incorporated",
   "amount": 33.39,
   "date": "2025-12-20",
-  "volopayCategory": "Software",
   "memo": "Lovable AI subscription",
   "xeroCategory": "Computer Software (463)",
   "xeroTaxCode": "OPINPUT:Out Of Scope Purchases",
@@ -365,6 +364,8 @@ echo '{"merchant":"...","amount":99.99,...}' | npm run submit
 **WARNING**: "Inclusive of taxes" does NOT mean GST is shown. You must see an actual GST line item to use INPUTY24.
 
 ### Volopay Category Mapping
+
+The submit script always clicks the first category in the list and carries on filling the form; it stops at the category step only if that click fails. Set the correct category from this table during the final review pause, before you click Continue.
 
 | Expense Type | Volopay Category |
 |--------------|------------------|

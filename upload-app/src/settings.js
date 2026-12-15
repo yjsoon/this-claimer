@@ -30,10 +30,6 @@ export function setSettingsAttention(key, needsAttention) {
   renderAttention();
 }
 
-export function isSettingsOpen() {
-  return Boolean(dialog?.open);
-}
-
 export function openSettings({ focus } = {}) {
   if (!dialog || dialog.open) return;
   returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : openBtn;
