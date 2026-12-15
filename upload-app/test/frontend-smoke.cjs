@@ -906,6 +906,34 @@ async function main() {
   assert.equal(await authPage.locator('#status').isVisible(), false, 'no "Detecting GST" or "Sign in" text may remain after sign-in');
   assert.equal(await authPage.locator('#detectGstBtn').isDisabled(), false);
 
+  // An outcome that was already on the page is not hidden by the prompt and
+  // is not lost by signing in.
+  const statusPlace = () => authPage.locator('#status').evaluate((element) => ({
+    slot: element.parentElement.dataset.statusSlot,
+    text: element.querySelector('.status-text').textContent,
+    shown: !element.hidden,
+  }));
+  await authPage.evaluate(async () => {
+    const core = await import('/lib/core.js');
+    core.showStatus('success', 'Receipt deleted');
+    core.showPasswordPrompt();
+  });
+  assert.deepEqual(await statusPlace(), { slot: 'auth', text: 'Receipt deleted', shown: true });
+  assert.equal(await promptStatusOnTop(), true, 'an outcome from before the prompt must be readable over it');
+  await authPage.locator('#passwordInput').fill('test');
+  await authPage.locator('#authSubmit').click();
+  await authPage.locator('#authOverlay').waitFor({ state: 'hidden' });
+  assert.deepEqual(await statusPlace(), { slot: 'page', text: 'Receipt deleted', shown: true },
+    'an outcome that was not about the prompt must survive sign-in');
+  // The preview has no reserved line, so it leaves an older outcome on the page
+  // instead of laying it over the receipt.
+  await authPage.locator('.invoice-section .inv-preview-btn').first().click();
+  await authPage.waitForSelector('#previewOverlay.active');
+  assert.equal((await statusPlace()).slot, 'page');
+  await authPage.locator('#previewClose').click();
+  await authPage.waitForSelector('#previewOverlay:not(.active)');
+  assert.deepEqual(await statusPlace(), { slot: 'page', text: 'Receipt deleted', shown: true });
+
   const receiptFailurePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await receiptFailurePage.addInitScript(() => {
     localStorage.setItem('claim_manager_auth', 'test');
@@ -1009,6 +1037,47 @@ async function main() {
   await previewRows.first().locator('.inv-preview-btn').click();
   await navigationPage.waitForFunction(() => document.querySelector('#previewPdf').src.startsWith('blob:'));
   await navigationPage.getByRole('button', { name: 'Previous invoice', exact: true }).waitFor();
+  // The preview is one size whatever it holds, so its controls do not move
+  // while a receipt loads or from one receipt to the next.
+  await navigationPage.waitForFunction(() => {
+    const transform = getComputedStyle(document.querySelector('.preview-container')).transform;
+    return transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+  });
+  const previewControls = () => navigationPage.evaluate(() => ['previewPrevious', 'previewNext', 'previewClose', 'previewReviewBtn'].map((id) => {
+    const rect = document.getElementById(id).getBoundingClientRect();
+    return [id, Math.round(rect.x), Math.round(rect.y)];
+  }));
+  const showPreviewMedia = (kind) => navigationPage.evaluate(async (shown) => {
+    const pdf = document.getElementById('previewPdf');
+    const image = document.getElementById('previewImage');
+    pdf.classList.toggle('visible', shown === 'pdf');
+    image.classList.toggle('visible', shown === 'image');
+    if (shown === 'image') {
+      image.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/%3E';
+      await image.decode();
+    } else {
+      image.removeAttribute('src');
+    }
+  }, kind);
+  await showPreviewMedia('none');
+  const controlsWhileLoading = await previewControls();
+  await showPreviewMedia('image');
+  assert.deepEqual(await previewControls(), controlsWhileLoading, 'a small receipt image must not move the preview controls');
+  await showPreviewMedia('pdf');
+  assert.deepEqual(await previewControls(), controlsWhileLoading, 'a loaded PDF must not move the preview controls');
+  // An outcome raised over the preview is on top and clear of the controls.
+  await navigationPage.evaluate(async () => (await import('/lib/core.js')).showStatus('error', 'Save unavailable. Local backup kept.'));
+  const previewStatus = await navigationPage.locator('#status').evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const footer = document.getElementById('previewReview').getBoundingClientRect();
+    return {
+      slot: element.parentElement.dataset.statusSlot,
+      onTop: element.contains(document.elementFromPoint(rect.left + 20, rect.top + rect.height / 2)),
+      clearOfFooter: rect.bottom <= footer.top,
+    };
+  });
+  assert.deepEqual(previewStatus, { slot: 'preview', onTop: true, clearOfFooter: true });
+  await navigationPage.locator('#status .status-dismiss').click();
   assert.equal(await navigationPage.getByRole('button', { name: 'Previous invoice', exact: true }).isDisabled(), true);
   assert.equal(await navigationPage.getByRole('button', { name: 'Next invoice', exact: true }).isEnabled(), true);
   const firstFilename = await navigationPage.locator('#previewFilename').textContent();

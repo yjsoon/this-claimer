@@ -15,6 +15,8 @@ const rememberMe = document.getElementById('rememberMe');
 const themeToggle = document.getElementById('themeToggle');
 
 let onAuthSuccess = () => {};
+// True while the status line holds a message about the password prompt itself.
+let promptStatusShown = false;
 
 export function setOnAuthSuccess(fn) {
   onAuthSuccess = fn;
@@ -86,18 +88,25 @@ export function authHeaders() {
 
 // `message` says why the prompt opened. It replaces whatever the status line
 // held, such as the progress text of the action that just lost its session.
+// Without one, the outcome already on the page moves into the prompt so the
+// prompt does not hide it.
 export function showPasswordPrompt(message = '') {
   authOverlay.style.display = 'flex';
   rememberMe.checked = shouldRemember();
   passwordInput.focus();
-  if (message) showStatus('error', message);
+  if (message) showPromptStatus(message);
   else placeStatus();
 }
 
-// A message shown in the prompt was about the prompt; it is stale once the
-// password is retried or the prompt goes.
+function showPromptStatus(message) {
+  showStatus('error', message);
+  promptStatusShown = true;
+}
+
+// A message about the prompt is stale once the password is retried or the
+// prompt goes. Any other outcome goes back to the page with the user.
 function clearPromptStatus() {
-  if (status?.parentElement === statusSlot('auth')) hideStatus();
+  if (promptStatusShown) hideStatus();
 }
 
 export function hidePasswordPrompt() {
@@ -147,7 +156,7 @@ export async function handlePasswordSubmit() {
     });
     if (response.status === 401 || response.status === 429) {
       clearAuthToken();
-      showStatus('error', response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
+      showPromptStatus(response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
       passwordInput.value = '';
       passwordInput.focus();
       return;
@@ -155,7 +164,7 @@ export async function handlePasswordSubmit() {
     hidePasswordPrompt();
     onAuthSuccess();
   } catch {
-    showStatus('error', 'Connection failed');
+    showPromptStatus('Connection failed');
   }
 }
 
@@ -170,6 +179,10 @@ function statusSlot(name) {
 // the password prompt, Settings or a preview is up goes into that layer's own
 // slot. Each slot reserves or overlays its space, so nothing moves when the
 // message appears or is dismissed.
+// The prompt and Settings reserve room, so they also take over a message that
+// was already showing when they opened. The preview does not: there the message
+// lies over the top of the receipt, so an older outcome stays on the page and
+// is readable again when the preview closes.
 function currentStatusSlot() {
   if (authOverlay && authOverlay.style.display !== 'none') return statusSlot('auth');
   if (document.getElementById('settingsDialog')?.open) return statusSlot('settings');
@@ -184,6 +197,7 @@ export function placeStatus() {
 
 function hideStatus() {
   if (!status) return;
+  promptStatusShown = false;
   status.hidden = true;
   status.className = 'status';
   if (statusText) statusText.textContent = '';
@@ -195,6 +209,7 @@ if (statusDismiss) {
 
 export function showStatus(type, message) {
   if (!status) return;
+  promptStatusShown = false;
   status.className = `status ${type}`;
   if (statusText) statusText.textContent = message;
   else status.textContent = message;
