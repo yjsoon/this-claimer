@@ -1,5 +1,5 @@
 import { API_BASE } from './constants.js';
-import { authHeaders } from './core.js';
+import { authHeaders, placeStatus } from './core.js';
 
 const previewOverlay = document.getElementById('previewOverlay');
 const previewBackdrop = previewOverlay.querySelector('.preview-backdrop');
@@ -59,7 +59,6 @@ export async function openPreview(key, displayName, { amount = 0, onAmountChange
   previewPrevious.hidden = previewNext.hidden = !previewNavigateAction;
   previewPrevious.disabled = !hasPrevious;
   previewNext.disabled = !hasNext;
-  previewOverlay.classList.toggle('has-navigation', Boolean(previewNavigateAction));
   previewAmountAction = typeof onAmountChange === 'function' ? onAmountChange : null;
   previewAmountValue = amount;
   previewAmountInput.value = amount.toFixed(2);
@@ -121,6 +120,8 @@ export function closePreview() {
   previewNavigateAction = null;
   previewAmountAction = null;
   previewReview.hidden = true;
+  // An outcome shown over the preview goes back to the page with the user.
+  placeStatus();
   setTimeout(() => {
     if (request === previewRequest) clearPreviewMedia();
   }, 250);

@@ -10,7 +10,6 @@ import {
 
 const status = document.getElementById('status');
 const authOverlay = document.getElementById('authOverlay');
-const authError = document.getElementById('authError');
 const passwordInput = document.getElementById('passwordInput');
 const rememberMe = document.getElementById('rememberMe');
 const themeToggle = document.getElementById('themeToggle');
@@ -85,29 +84,25 @@ export function authHeaders() {
   return token ? { 'X-Auth-Token': token } : {};
 }
 
-function showAuthError(message) {
-  if (!authError) return;
-  authError.textContent = message;
-  authError.hidden = false;
-}
-
-function clearAuthError() {
-  if (!authError) return;
-  authError.textContent = '';
-  authError.hidden = true;
-}
-
+// `message` says why the prompt opened. It replaces whatever the status line
+// held, such as the progress text of the action that just lost its session.
 export function showPasswordPrompt(message = '') {
-  if (message) showAuthError(message);
-  else clearAuthError();
   authOverlay.style.display = 'flex';
   rememberMe.checked = shouldRemember();
   passwordInput.focus();
+  if (message) showStatus('error', message);
+}
+
+// A message shown in the prompt was about the prompt; it is stale once the
+// password is retried or the prompt goes.
+function clearPromptStatus() {
+  if (status?.parentElement === statusSlot('auth')) hideStatus();
 }
 
 export function hidePasswordPrompt() {
-  clearAuthError();
   authOverlay.style.display = 'none';
+  clearPromptStatus();
+  placeStatus();
 }
 
 export async function checkAuth() {
@@ -124,8 +119,7 @@ export async function checkAuth() {
     });
     if (response.status === 429) {
       // Locked out for a few minutes: keep the saved password, it may be right.
-      showPasswordPrompt();
-      showAuthError('Too many attempts. Try again in a few minutes.');
+      showPasswordPrompt('Too many attempts. Try again in a few minutes.');
       return false;
     }
     if (response.status === 401) {
@@ -143,7 +137,7 @@ export async function handlePasswordSubmit() {
   const password = passwordInput.value.trim();
   if (!password) return;
 
-  clearAuthError();
+  clearPromptStatus();
   setAuthToken(password, rememberMe.checked);
 
   try {
@@ -152,7 +146,7 @@ export async function handlePasswordSubmit() {
     });
     if (response.status === 401 || response.status === 429) {
       clearAuthToken();
-      showAuthError(response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
+      showStatus('error', response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
       passwordInput.value = '';
       passwordInput.focus();
       return;
@@ -160,14 +154,34 @@ export async function handlePasswordSubmit() {
     hidePasswordPrompt();
     onAuthSuccess();
   } catch {
-    showAuthError('Connection failed');
+    showStatus('error', 'Connection failed');
   }
 }
 
 const statusText = status?.querySelector('.status-text');
 const statusDismiss = status?.querySelector('.status-dismiss');
 
-export function hideStatus() {
+function statusSlot(name) {
+  return document.querySelector(`[data-status-slot="${name}"]`);
+}
+
+// The page slot sits under whatever covers the page, so an outcome shown while
+// the password prompt, Settings or a preview is up goes into that layer's own
+// slot. Each slot reserves or overlays its space, so nothing moves when the
+// message appears or is dismissed.
+function currentStatusSlot() {
+  if (authOverlay && authOverlay.style.display !== 'none') return statusSlot('auth');
+  if (document.getElementById('settingsDialog')?.open) return statusSlot('settings');
+  if (document.getElementById('previewOverlay')?.classList.contains('active')) return statusSlot('preview');
+  return null;
+}
+
+export function placeStatus() {
+  const slot = currentStatusSlot() || statusSlot('page');
+  if (status && slot && status.parentElement !== slot) slot.append(status);
+}
+
+function hideStatus() {
   if (!status) return;
   status.hidden = true;
   status.className = 'status';
@@ -183,6 +197,7 @@ export function showStatus(type, message) {
   status.className = `status ${type}`;
   if (statusText) statusText.textContent = message;
   else status.textContent = message;
+  placeStatus();
   status.hidden = false;
 }
 

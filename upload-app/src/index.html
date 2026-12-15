@@ -36,7 +36,7 @@
   <link rel="modulepreload" href="/claims.js?v=20261215-computer-use">
   <link rel="modulepreload" href="/gmail.js?v=20261215-computer-use">
   <link rel="modulepreload" href="/ai.js?v=20261015-ai">
-  <link rel="modulepreload" href="/settings.js?v=20261015-ai">
+  <link rel="modulepreload" href="/settings.js?v=20261215-computer-use">
   <link rel="modulepreload" href="/invoices.js?v=20261215-computer-use">
   <link rel="modulepreload" href="/lib/constants.js">
   <link rel="modulepreload" href="/lib/core.js">
@@ -48,13 +48,13 @@
   <div id="authOverlay" class="auth-overlay" style="display: none;">
     <div class="auth-modal">
       <h2>Authentication Required</h2>
-      <p id="authError" class="auth-error" role="alert" hidden></p>
       <input type="password" id="passwordInput" aria-label="Password" autocomplete="current-password" placeholder="Enter password" autofocus>
       <label class="remember-label">
         <input type="checkbox" id="rememberMe">
         Remember me
       </label>
       <button id="authSubmit" class="btn-primary">Submit</button>
+      <div class="auth-status-slot" data-status-slot="auth"></div>
     </div>
   </div>
 
@@ -103,11 +103,14 @@
           ><span class="icon-btn-label">System</span></button>
         </div>
       </div>
+      <!-- The outcome of the last action. It hangs under the sticky header in
+           space the header reserves, so it stays on screen while the page is
+           scrolled and never pushes the page down. It stays until Dismiss or
+           the next outcome. While the password prompt, Settings or a preview
+           covers the page, core.js moves it into that layer's slot.
+           No leading whitespace: tests read #status textContent from the first character. -->
+      <div class="status-slot" data-status-slot="page"><div id="status" class="status" hidden><p class="status-text" role="status" aria-live="polite"></p><button type="button" class="status-dismiss btn-secondary btn-compact">Dismiss</button></div></div>
     </header>
-
-    <!-- Outcome stays on screen until the next action or Dismiss. No leading
-         whitespace: tests read #status textContent from the first character. -->
-    <div id="status" class="status" role="status" aria-live="polite" hidden><p class="status-text"></p><button type="button" class="status-dismiss btn-secondary btn-compact">Dismiss</button></div>
 
     <div id="claimsView" class="claims-view">
     <div class="claims-toolbar">
@@ -339,6 +342,7 @@
         </div>
       </section>
     </div>
+    <div class="settings-status-slot" data-status-slot="settings"></div>
   </dialog>
 
   <!-- Receipt Preview Modal -->
@@ -356,6 +360,7 @@
           <span class="icon-btn-label">Close</span>
         </button>
       </div>
+      <div class="preview-status-slot" data-status-slot="preview"></div>
       <div class="preview-content">
         <div id="previewSpinner" class="preview-spinner">
           <div class="spinner"></div>

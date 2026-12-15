@@ -8,7 +8,7 @@ import {
   setOnClaimsLoadError,
 } from './claims.js?v=20261215-computer-use';
 import { initGmail, loadGmailStatus, setOnGmailImported } from './gmail.js?v=20261215-computer-use';
-import { initSettings } from './settings.js?v=20261015-ai';
+import { initSettings } from './settings.js?v=20261215-computer-use';
 import { initAiSettings, loadAiSettings, refreshAiSettings } from './ai.js?v=20261015-ai';
 import {
   initInvoices,

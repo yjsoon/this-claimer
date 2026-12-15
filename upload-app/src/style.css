@@ -445,7 +445,8 @@ select {
   position: sticky;
   top: 0;
   z-index: 40;
-  margin: 0 calc(-1 * max(24px, env(safe-area-inset-right, 0px))) 20px calc(-1 * max(24px, env(safe-area-inset-left, 0px)));
+  /* The bottom margin is the status line's reserved space; see .status-slot. */
+  margin: 0 calc(-1 * max(24px, env(safe-area-inset-right, 0px))) var(--status-reserve) calc(-1 * max(24px, env(safe-area-inset-left, 0px)));
   padding: max(10px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) 10px max(24px, env(safe-area-inset-left, 0px));
   background: var(--header-bg);
   backdrop-filter: saturate(160%) blur(12px);
@@ -546,6 +547,10 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  /* Keeps its width, so the header grid sizes the controls to what they need
+     and the last button is not pushed off the edge. */
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--text-3);
   font-size: 0.78rem;
   font-weight: 500;
@@ -567,6 +572,7 @@ select {
   min-height: 32px;
   padding: 4px 8px;
   gap: 6px;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -581,6 +587,12 @@ select {
   width: 16px;
   height: 16px;
   flex-shrink: 0;
+}
+
+/* One width for Light, Dark and System, so cycling the theme does not move
+   the controls beside it. */
+.btn-theme-toggle {
+  min-width: 96px;
 }
 
 .btn-header-icon:hover {
@@ -714,30 +726,54 @@ select {
   justify-content: flex-end;
 }
 
-/* ---------- Status banner ---------------------------------------------- */
-/* In the page flow, under the header, until Dismiss or the next outcome.
-   It does not auto-hide, and it is not an overlay, so it cannot cover a control. */
+/* ---------- Status line ------------------------------------------------- */
+/* The outcome of the last action. It does not auto-hide.
+
+   On the page it hangs off the bottom of the sticky header, in the margin the
+   header reserves (--status-reserve). So it is on screen however far the page
+   is scrolled, and showing or dismissing it moves nothing. A message longer
+   than the reserved line grows over the content below instead of pushing it. */
+:root {
+  --status-line: 42px;
+  --status-reserve: calc(6px + var(--status-line) + 8px);
+}
+
+.status-slot {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 6px max(24px, env(safe-area-inset-right, 0px)) 0 max(24px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
 .status {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
-  margin: 0 0 12px;
-  padding: 10px 10px 10px 16px;
+  max-width: 1240px;
+  min-height: var(--status-line);
+  margin: 0 auto;
+  padding: 4px 4px 4px 14px;
   border-radius: var(--radius);
   border: 1px solid var(--border);
   text-align: left;
   font-size: 0.88rem;
   font-weight: 500;
   line-height: 1.4;
-  background: var(--surface);
+  /* Opaque: the page scrolls underneath it. The tint is layered on top. */
+  background-color: var(--surface);
   color: var(--text);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
 }
 
 .status-text {
   margin: 0;
   flex: 1;
   min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .status-dismiss {
@@ -745,29 +781,70 @@ select {
 }
 
 .status.success {
-  background: var(--success-soft);
+  background-image: linear-gradient(var(--success-soft), var(--success-soft));
   border-color: var(--success-border);
   color: var(--success);
 }
 
 .status.error {
-  background: var(--danger-soft);
+  background-image: linear-gradient(var(--danger-soft), var(--danger-soft));
   border-color: var(--danger-border);
   color: var(--danger);
 }
 
 .status.uploading {
-  background: var(--accent-soft);
-  border-color: transparent;
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
   color: var(--accent-text);
 }
 
-.settings-dialog .status {
-  margin: 0;
-  border-radius: 0;
-  border-left: none;
-  border-right: none;
-  border-bottom: none;
+/* Settings: a footer line that is always there, so the dialog keeps its height
+   and stays put when a message appears. A long message grows upward. */
+.settings-status-slot {
+  position: relative;
+  flex-shrink: 0;
+  height: calc(var(--status-line) + 12px);
+}
+
+.settings-status-slot .status {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 6px;
+}
+
+/* Preview: over the top of the receipt, so the preview keeps its size. */
+.preview-status-slot {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  height: 0;
+}
+
+.preview-status-slot .status {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+}
+
+/* Password prompt: room for two lines under Submit, so the prompt does not
+   grow and re-centre when a wrong password is reported. */
+/* Tall enough that the longest prompt message, on three lines at 320px, stays
+   inside the modal. */
+.auth-status-slot {
+  position: relative;
+  height: 76px;
+  margin-top: 12px;
+}
+
+.auth-status-slot .status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 100%;
+  box-shadow: none;
 }
 
 /* ---------- Cards / panels --------------------------------------------- */
@@ -1245,6 +1322,10 @@ select {
   background: var(--surface-3);
 }
 
+.receipt-list li.empty-state {
+  justify-content: center;
+}
+
 .todo-content,
 .receipt-info {
   flex: 1;
@@ -1665,6 +1746,9 @@ body.selecting .claims-view {
   align-items: center;
   gap: 8px;
   flex-shrink: 0;
+  /* The dock is anchored to the bottom of the window. Keeping the buttons on
+     its bottom edge holds them still when the sentence wraps to two lines. */
+  align-self: flex-end;
 }
 
 /* ---------- Generic states --------------------------------------------- */
@@ -1733,19 +1817,6 @@ body.selecting .claims-view {
 .auth-modal h2 {
   margin-bottom: 18px;
   font-size: 1.05rem;
-}
-
-.auth-error {
-  margin: 0 0 12px;
-  padding: 8px 12px;
-  border-radius: var(--radius);
-  border: 1px solid var(--danger-border);
-  background: var(--danger-soft);
-  color: var(--danger);
-  font-size: 0.86rem;
-  font-weight: 500;
-  line-height: 1.4;
-  text-align: left;
 }
 
 .auth-modal input[type="password"] {
@@ -1891,6 +1962,7 @@ body.selecting .claims-view {
 .preview-close svg {
   width: 20px;
   height: 20px;
+  flex-shrink: 0;
 }
 
 .preview-close:hover {
@@ -2244,7 +2316,9 @@ body.selecting .claims-view {
   font-size: 0.86rem;
 }
 
-.invoice-doc-table .col-actions { width: 272px; text-align: left; }
+/* Wide enough for Preview and Review side by side; Unlink and the source wrap
+   under them, which leaves the memo column most of the room it had. */
+.invoice-doc-table .col-actions { width: 212px; text-align: left; }
 .invoice-doc-table .col-date { width: 104px; }
 .invoice-doc-table .col-payee { width: 140px; }
 .invoice-doc-table .col-account { width: 210px; }
@@ -2460,6 +2534,21 @@ body.selecting .claims-view {
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+/* Table layout: the buttons, the source and the draft link share one wrapping
+   run, so the second line holds Unlink and the source instead of adding a third. */
+@media (min-width: 701px) {
+  .inv-action-stack {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+  }
+
+  .inv-row-actions {
+    display: contents;
+  }
 }
 
 .inv-preview-btn,
@@ -2684,8 +2773,59 @@ body.selecting .claims-view {
   font-size: 0.78em;
 }
 
+/* ---------- Rows in narrow columns -------------------------------------- */
+/* Below this width a column cannot hold the name, the date and amount, and
+   the labelled Link and Delete buttons side by side: the name is squeezed to
+   a few letters a line. The buttons take their own line under the text. */
+@media (max-width: 1180px) {
+  .todo-item,
+  .receipt-list li[data-key] {
+    display: grid;
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "selector content content content meta"
+      "selector link    delete  .       .";
+    align-items: start;
+    gap: 8px;
+  }
+
+  .todo-item .select-indicator,
+  .receipt-list li .select-indicator {
+    grid-area: selector;
+    align-self: center;
+  }
+
+  .todo-content,
+  .receipt-info {
+    grid-area: content;
+  }
+
+  /* The wrapper dissolves so its children can take their own grid cells */
+  .todo-actions,
+  .receipt-actions {
+    display: contents;
+  }
+
+  .todo-meta,
+  .receipt-meta {
+    grid-area: meta;
+  }
+
+  .todo-item .link-btn,
+  .receipt-list li .link-btn {
+    grid-area: link;
+  }
+
+  .receipt-list li .delete-btn {
+    grid-area: delete;
+  }
+}
+
 /* ---------- Responsive: narrow screens --------------------------------- */
-@media (max-width: 900px) {
+/* The labelled header controls, with "Needs attention" showing, need about
+   950px beside the brand and the centred mode switch. Below that the mode
+   switch takes its own row. */
+@media (max-width: 1000px) {
   .app-header {
     padding-bottom: 0;
   }
@@ -2742,8 +2882,18 @@ body.selecting .claims-view {
   }
 
   .app-header {
-    margin: 0 calc(-1 * max(12px, env(safe-area-inset-right, 0px))) 12px calc(-1 * max(12px, env(safe-area-inset-left, 0px)));
+    margin: 0 calc(-1 * max(12px, env(safe-area-inset-right, 0px))) var(--status-reserve) calc(-1 * max(12px, env(safe-area-inset-left, 0px)));
     padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  /* Dismiss is a taller touch target here, so the reserved line is too. */
+  :root {
+    --status-line: 46px;
+  }
+
+  .status-slot {
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
   }
 
   .backend-picker-label {
@@ -2857,80 +3007,27 @@ body.selecting .claims-view {
     padding: 6px 12px;
   }
 
-  /* Rows: text on the left with date and amount beneath it, buttons on the
-     right spanning both lines, so a row is only as tall as its text. */
+  /* Rows: text, then date and amount, then the labelled buttons on their own
+     line, so the buttons never squeeze the text. The selector column is
+     always there, so starting a link does not reflow the row. */
   .todo-item,
-  .receipt-list li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .receipt-list li[data-key] {
+    grid-template-columns: auto auto auto minmax(0, 1fr);
     grid-template-areas:
-      "content link"
-      "meta link";
-    align-items: center;
-    gap: 4px 10px;
+      "selector content content content"
+      "selector meta    meta    meta"
+      "selector link    delete  .";
+    gap: 6px 8px;
     padding: 10px 10px;
-  }
-
-  .receipt-list li {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "content link delete"
-      "meta link delete";
-    column-gap: 6px;
-  }
-
-  /* The selector column is always there, so starting a link does not reflow the row. */
-  .todo-item:has(.select-indicator) {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "selector content link"
-      "selector meta link";
-  }
-
-  .receipt-list li:has(.select-indicator) {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "selector content link delete"
-      "selector meta link delete";
-  }
-
-  .todo-item .select-indicator,
-  .receipt-list li .select-indicator {
-    grid-area: selector;
-    margin-right: 4px;
-  }
-
-  .todo-content,
-  .receipt-info {
-    grid-area: content;
-    flex: none;
-  }
-
-  /* The wrapper dissolves so its children can take their own grid cells */
-  .todo-actions,
-  .receipt-actions {
-    display: contents;
   }
 
   .todo-meta,
   .receipt-meta {
-    grid-area: meta;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
     gap: 2px 10px;
     min-width: 0;
-  }
-
-  .todo-item .link-btn,
-  .receipt-list li .link-btn {
-    grid-area: link;
-    align-self: start;
-  }
-
-  .receipt-list li .delete-btn {
-    grid-area: delete;
-    align-self: start;
   }
 
   .link-btn,
@@ -3062,8 +3159,8 @@ body.selecting .claims-view {
   }
 
   .preview-close {
-    width: 44px;
-    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   /* Invoices */
@@ -3434,16 +3531,10 @@ body.selecting .claims-view {
   }
 }
 
-@media (max-width: 420px) {
-  .app-brand h1 {
-    font-size: 0.95rem;
-  }
-
-  .backend-picker select {
-    max-width: 120px;
-  }
-
-  /* Labelled header controls wrap onto their own row instead of overflowing. */
+/* Labelled header controls, with "Needs attention" showing, need about 550px
+   beside the brand. Below that they take their own row, and wrap if they must,
+   instead of running off the edge. */
+@media (max-width: 600px) {
   .app-header-row {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -3455,6 +3546,7 @@ body.selecting .claims-view {
 
   .app-header-controls {
     grid-row: 2;
+    justify-self: start;
     justify-content: flex-start;
     flex-wrap: wrap;
     max-width: 100%;
@@ -3462,6 +3554,16 @@ body.selecting .claims-view {
 
   .app-nav {
     grid-row: 3;
+  }
+}
+
+@media (max-width: 420px) {
+  .app-brand h1 {
+    font-size: 0.95rem;
+  }
+
+  .backend-picker select {
+    max-width: 120px;
   }
 }
 
@@ -3844,6 +3946,7 @@ a.receipt-source-tag:hover {
 .settings-close svg {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
 }
 
 .settings-close:hover {
@@ -3965,8 +4068,8 @@ a.receipt-source-tag:hover {
   }
 
   .settings-close {
-    width: 40px;
-    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .gmail-notice {
