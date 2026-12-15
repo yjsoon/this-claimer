@@ -5,7 +5,6 @@
   "scripts": {
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
-    "pages:dev": "wrangler pages dev src --compatibility-date=2024-01-01",
     "smoke:frontend": "node test/frontend-smoke.cjs",
     "smoke:worker-claims": "node test/worker-claims.cjs",
     "test:xero": "node test/xero-subsets.cjs",

@@ -1,4 +1,4 @@
-export const API_BASE = ''; // Same origin when deployed, or set to worker URL for dev
+export const API_BASE = ''; // The worker serves this app, so API calls stay on the same origin.
 export const AUTH_KEY = 'claim_manager_auth';
 export const REMEMBER_KEY = 'claim_manager_remember';
 export const THEME_KEY = 'claim_manager_theme';

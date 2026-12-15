@@ -25,7 +25,6 @@ const KEY_LINKS = {
 let status = null;
 let editing = null; // provider id whose key form is open
 let busy = false;
-const listeners = new Set();
 
 export function getAiStatus() {
   return status;
@@ -35,14 +34,9 @@ export function isClaudeConfigured() {
   return Boolean(status?.providers?.some((p) => p.id === 'anthropic' && p.configured));
 }
 
-export function onAiStatusChange(fn) {
-  listeners.add(fn);
-}
-
 function setStatus(next) {
   status = next;
   render();
-  listeners.forEach((fn) => fn(status));
 }
 
 function setMessage(type, text) {

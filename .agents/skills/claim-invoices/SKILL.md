@@ -5,17 +5,18 @@ description: Generate monthly Xero DRAFT bills (GST / non-GST / transport) from 
 
 # Claim Invoices → Xero draft bills
 
-Turns the "ready to claim" items in the receipts.soon.sg upload-app into monthly
-**DRAFT bills in Xero**, replacing the Volopay flow. Bills are split into GST /
-non-GST / transport; line items are grouped by account and sorted by date; payee
-is **"Soon Yin Jie"**; receipts are attached. After a push, receipts are tagged
-`xeroInvoiceId` (so they drop off the tab) and the linked YNAB `TODO:` memos are
-flipped to `CLAIMED:`.
+Turns ready-to-claim items in the upload app into monthly **DRAFT bills in
+Xero**, as an alternative to Volopay. Bills are split into GST / non-GST /
+transport; line items are grouped by account and sorted by date; payee is
+**"Soon Yin Jie"**; receipts are attached. Push creates the draft and attaches
+receipts only. After the draft is reviewed, **Mark checked as claimed** tags
+receipts with `xeroInvoiceId` (so they drop off the tab) and flips linked
+`TODO:` memos to `CLAIMED:`.
 
 ## Where it lives
 
 - Worker (Xero OAuth + push): `upload-app/worker/xero.ts`, `upload-app/worker/index.ts`
-- UI (Invoices tab): `upload-app/src/{index.html,main.js,style.css}`
+- UI (Invoices tab): `upload-app/src/invoices.js` (wired from `main.js`; markup and styles in `index.html` and `style.css`)
 - Config: `upload-app/wrangler.toml` (`XERO_TOKENS` KV + `XERO_SCOPES` / `XERO_INPUT_TAXTYPE` vars)
 - Local secrets template: `upload-app/.dev.vars.example`
 
@@ -67,7 +68,8 @@ automatically; the **Detect GST** button backfills receipts without a verdict
 | GET | `/xero/status` | `{connected, tenantName}` |
 | POST | `/xero/disconnect` | Forget stored tokens |
 | GET | `/xero/meta` | Tax rates + expense accounts (dropdowns / verification) |
-| POST | `/xero/invoices/push` | Create DRAFT bill, attach receipts, tag + flip YNAB CLAIMED |
+| POST | `/xero/invoices/push` | Create the DRAFT bill and attach receipts. Does not tag receipts or change claim memos. |
+| POST | `/xero/invoices/mark-claimed` | After the draft is reviewed: tag receipts with `xeroInvoiceId` and flip linked TODO memos to CLAIMED. |
 | PATCH | `/receipt/:key/xero-pending` | Clear leftover `xeroPending*` stamps only (`{ "clear": true }`); never deletes the file |
 | POST | `/gst-tags/pending?limit=8` | Detect GST for receipts without a verdict (backfill; returns `remaining`) |
 | POST | `/receipt/:key/tag-gst` | Force GST re-detection for one receipt |
@@ -77,13 +79,14 @@ automatically; the **Detect GST** button backfills receipts without a verdict
 - **Accounts**: 463 Software · 320 Cost of Sales (IMDA VIBE / "for class") · 464
   Hardware · 460 Books · 451 Local transport · 452 Overseas transport · 467 Phone/Internet.
 - **Tax**: `INPUTY24` only if the receipt shows an explicit GST line; USD no-GST →
-  `OPINPUT`; SGD no-GST → `NRINPUT`. Amounts are **tax-inclusive SGD** (the YNAB
-  amount is the source of truth; Xero back-computes GST on standard-rated lines).
+  `OPINPUT`; SGD no-GST → `NRINPUT`. Amounts are **tax-inclusive SGD** (the linked
+  claim amount is the source of truth; Xero back-computes GST on standard-rated lines).
 - **Buckets**: transport = accounts 451/452; GST = non-transport `INPUTY24`; non-GST
   = non-transport `NRINPUT`/`OPINPUT`.
-- **Attachments**: Xero caps at 3 MB/file and 10/bill. Within caps → individual
-  named files; otherwise the worker merges embeddable receipts (PDF/JPG/PNG) into
-  chunked combined PDFs. HEIC/WEBP/GIF/TIFF can't be embedded → re-upload as PDF/JPG/PNG.
+- **Attachments**: Xero allows 25 MB per attachment and 10 attachments per bill.
+  Up to 10 supported files upload individually; beyond that, embeddable receipts
+  (PDF/JPG/PNG) are merged into combined PDFs chunked at about 22 MB.
+  HEIC/HEIF/WEBP/GIF/TIFF can't be embedded → re-upload as PDF/JPG/PNG.
 
 ## Local testing
 

@@ -1595,12 +1595,6 @@ function isTransferPayee(payee) {
   return /^\s*transfer\s*:/i.test(payee || '');
 }
 
-function lineToDescription(line) {
-  const hasRealPayee = line.payee && !isTransferPayee(line.payee);
-  const base = hasRealPayee ? `${line.description} — ${line.payee} (${line.date})` : line.description;
-  return line.remark ? `${base} — ${line.remark}` : base;
-}
-
 function formatReceiptPageReference(ref) {
   if (!ref || !Number.isFinite(ref.start) || !Number.isFinite(ref.end)) return '';
   return ref.start === ref.end ? `Receipt: p. ${ref.start}` : `Receipt: pp. ${ref.start}-${ref.end}`;
