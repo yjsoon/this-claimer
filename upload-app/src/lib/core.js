@@ -59,7 +59,7 @@ function resolveTheme(preference) {
 function updateThemeToggleUi(preference) {
   if (!themeToggle) return;
   const label = THEME_LABELS[preference] || 'System';
-  themeToggle.innerHTML = THEME_ICONS[preference] || THEME_ICONS.auto;
+  themeToggle.innerHTML = `${THEME_ICONS[preference] || THEME_ICONS.auto}<span class="icon-btn-label">${label}</span>`;
   themeToggle.setAttribute('aria-label', `Colour theme: ${label}. Click to change.`);
   themeToggle.setAttribute('title', `${label} theme`);
 }
@@ -146,23 +146,26 @@ export async function handlePasswordSubmit() {
   }
 }
 
-let statusHideTimer = null;
+const statusText = status?.querySelector('.status-text');
+const statusDismiss = status?.querySelector('.status-dismiss');
+
+function hideStatus() {
+  if (!status) return;
+  status.hidden = true;
+  status.className = 'status';
+  if (statusText) statusText.textContent = '';
+}
+
+if (statusDismiss) {
+  statusDismiss.addEventListener('click', hideStatus);
+}
 
 export function showStatus(type, message) {
-  // A stale success timer must not hide a newer message.
-  if (statusHideTimer) {
-    clearTimeout(statusHideTimer);
-    statusHideTimer = null;
-  }
+  if (!status) return;
   status.className = `status ${type}`;
-  status.textContent = message;
-
-  if (type === 'success') {
-    statusHideTimer = setTimeout(() => {
-      statusHideTimer = null;
-      status.className = 'status';
-    }, 3000);
-  }
+  if (statusText) statusText.textContent = message;
+  else status.textContent = message;
+  status.hidden = false;
 }
 
 export function escapeHtml(str) {

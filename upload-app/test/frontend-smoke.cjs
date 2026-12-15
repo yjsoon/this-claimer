@@ -594,7 +594,9 @@ async function main() {
     ['inv-preview-btn', 'inv-review-btn', 'inv-unlink-btn'],
     'preview, review, and unlink actions should be grouped in that order',
   );
-  assert.equal(await rowActions.locator('.inv-unlink-btn').textContent(), '⛔');
+  assert.match(await rowActions.locator('.inv-unlink-btn').innerText(), /Unlink/);
+  assert.match(await rowActions.locator('.inv-preview-btn').innerText(), /Preview/);
+  assert.match(await rowActions.locator('.inv-review-btn').innerText(), /Review/);
   let unlinkConfirmShown = false;
   page.once('dialog', async (dialog) => {
     unlinkConfirmShown = true;
@@ -1542,7 +1544,7 @@ async function main() {
   await badgePage.locator('.invoice-section .inv-preview-btn').first().click();
   await badgePage.waitForSelector('#previewOverlay.active');
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261025-shared-edits');
+    const { loadReceipts } = await import('/claims.js?v=20261215-computer-use');
     await loadReceipts();
   });
   await badgePage.waitForSelector('#previewOverlay:not(.active)');
@@ -1622,7 +1624,7 @@ async function main() {
   badgePage.removeListener('dialog', acceptPendingBill);
   delete badgeState.holdInvoiceSave;
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261025-shared-edits');
+    const { loadReceipts } = await import('/claims.js?v=20261215-computer-use');
     await loadReceipts();
   });
   assert.equal(await badgePush.isDisabled(), true, 'background refresh must preserve the in-flight push lock');

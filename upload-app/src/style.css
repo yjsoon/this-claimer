@@ -289,7 +289,8 @@ h2 > span {
   text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-/* Square icon buttons used in list rows */
+/* Icon buttons keep their icon and a visible word. Width stays put when the
+   word changes (Link/Preview, Review/Reviewed) so the next control does not jump. */
 .icon-btn,
 .link-btn,
 .delete-btn,
@@ -299,15 +300,33 @@ h2 > span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
+  gap: 4px;
+  width: auto;
+  min-width: 34px;
+  height: auto;
+  min-height: 34px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
   color: var(--text-3);
   flex-shrink: 0;
+  white-space: nowrap;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
+}
+
+.icon-btn-label {
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.link-btn {
+  min-width: 92px;
+}
+
+.delete-btn {
+  min-width: 84px;
 }
 
 .link-btn svg,
@@ -336,20 +355,6 @@ h2 > span {
   background: var(--danger-soft);
   border-color: transparent;
   color: var(--danger);
-}
-
-/* With a pointer, the destructive control stays out of the way until the row is hovered or focused */
-@media (hover: hover) and (pointer: fine) {
-  .receipt-list li .delete-btn {
-    opacity: 0;
-    transition: opacity 0.12s ease, background 0.15s, color 0.15s, border-color 0.15s;
-  }
-
-  .receipt-list li:hover .delete-btn,
-  .receipt-list li:focus-within .delete-btn,
-  .receipt-list li .delete-btn:focus-visible {
-    opacity: 1;
-  }
 }
 
 /* Chips: small status labels */
@@ -557,9 +562,11 @@ select {
 .btn-header-icon {
   position: relative;
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  padding: 0;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  gap: 6px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -573,6 +580,7 @@ select {
 .btn-header-icon svg {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 
 .btn-header-icon:hover {
@@ -589,14 +597,21 @@ select {
   background: var(--danger);
 }
 
-.btn-header-icon .attention-dot {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--bg);
-  box-sizing: content-box;
+.settings-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.settings-attention .attention-dot {
+  position: static;
+  width: 7px;
+  height: 7px;
+  border: 0;
 }
 
 /* ---------- Claims view: toolbar + upload ------------------------------- */
@@ -699,48 +714,60 @@ select {
   justify-content: flex-end;
 }
 
-/* ---------- Status toast ------------------------------------------------ */
+/* ---------- Status banner ---------------------------------------------- */
+/* In the page flow, under the header, until Dismiss or the next outcome.
+   It does not auto-hide, and it is not an overlay, so it cannot cover a control. */
 .status {
-  position: fixed;
-  top: max(16px, env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1500;
-  width: max-content;
-  max-width: min(calc(100vw - 32px), 560px);
-  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0 0 12px;
+  padding: 10px 10px 10px 16px;
   border-radius: var(--radius);
-  border: 1px solid transparent;
-  text-align: center;
+  border: 1px solid var(--border);
+  text-align: left;
   font-size: 0.88rem;
   font-weight: 500;
   line-height: 1.4;
-  box-shadow: var(--shadow-md);
-  pointer-events: none;
-  display: none;
   background: var(--surface);
   color: var(--text);
 }
 
+.status-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+}
+
+.status-dismiss {
+  flex-shrink: 0;
+}
+
 .status.success {
-  display: block;
   background: var(--success-soft);
   border-color: var(--success-border);
   color: var(--success);
 }
 
 .status.error {
-  display: block;
   background: var(--danger-soft);
   border-color: var(--danger-border);
   color: var(--danger);
 }
 
 .status.uploading {
-  display: block;
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent-text);
+}
+
+.settings-dialog .status {
+  margin: 0;
+  border-radius: 0;
+  border-left: none;
+  border-right: none;
+  border-bottom: none;
 }
 
 /* ---------- Cards / panels --------------------------------------------- */
@@ -1295,7 +1322,7 @@ select {
 .todo-actions,
 .receipt-actions {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   flex-shrink: 0;
   margin-left: 4px;
@@ -1305,19 +1332,21 @@ select {
   margin: 0;
 }
 
-/* Selection circle shown while picking */
+/* Selection circle keeps its space even before linking starts, so ticking a
+   row does not slide the Link and Delete controls out from under the cursor. */
 .select-indicator {
   width: 22px;
   height: 22px;
-  border: 2px solid var(--border-strong);
+  border: 2px solid transparent;
   border-radius: 999px;
-  background: var(--surface);
+  background: transparent;
   color: var(--on-accent);
-  display: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   pointer-events: none;
+  visibility: hidden;
 }
 
 .select-indicator .checkmark {
@@ -1330,7 +1359,9 @@ select {
 
 .receipt-list li.show-selector .receipt-selector,
 .todo-item.show-selector .claim-selector {
-  display: inline-flex;
+  visibility: visible;
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .receipt-list li.checked .select-indicator,
@@ -1622,6 +1653,8 @@ body.selecting .claims-view {
 }
 
 .action-bar #actionText {
+  flex: 1;
+  min-width: 0;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-2);
@@ -1631,6 +1664,7 @@ body.selecting .claims-view {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
 }
 
 /* ---------- Generic states --------------------------------------------- */
@@ -1775,35 +1809,36 @@ body.selecting .claims-view {
   transform: scale(1) translateY(0);
 }
 
-.preview-overlay.has-navigation .preview-container {
-  max-width: min(calc(100vw - 128px), 820px);
-}
-
 .preview-nav {
-  position: absolute;
+  position: static;
   z-index: 1;
-  top: calc(50% - 24px);
-  width: 48px;
-  height: 48px;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  gap: 4px;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
-  font-size: 2rem;
-  line-height: 1;
-  box-shadow: var(--shadow-lg);
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .preview-nav[hidden] { display: none; }
 .preview-nav:disabled { opacity: 0.35; cursor: default; }
 .preview-nav:not(:disabled):hover { background: var(--surface-3); }
-.preview-previous { left: max(8px, calc(50% - 474px)); }
-.preview-next { right: max(8px, calc(50% - 474px)); }
 
 .preview-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
   flex-shrink: 0;
   padding: 12px 12px 12px 18px;
   border-bottom: 1px solid var(--border);
@@ -1822,17 +1857,22 @@ body.selecting .claims-view {
 }
 
 .preview-close {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  gap: 4px;
+  width: auto;
+  min-height: 36px;
+  padding: 4px 8px;
   border: none;
   background: transparent;
   border-radius: var(--radius-sm);
-  color: var(--text-3);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 650;
   transition: background 0.15s ease, color 0.15s ease;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .preview-close svg {
@@ -1924,18 +1964,28 @@ body.selecting .claims-view {
 .preview-amount-editor > span { white-space: nowrap; }
 .preview-amount-editor input { width: 112px; font-weight: 600; }
 
+.preview-review-state {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
 .preview-review-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  gap: 6px;
+  width: auto;
+  min-height: 40px;
+  padding: 0 14px;
   flex-shrink: 0;
   border: none;
   border-radius: 999px;
   background: var(--success);
   color: #fff;
-  font-size: 1.05rem;
+  font-size: 0.86rem;
   font-weight: 700;
 }
 
@@ -2181,7 +2231,7 @@ body.selecting .claims-view {
   font-size: 0.86rem;
 }
 
-.invoice-doc-table .col-actions { width: 128px; text-align: left; }
+.invoice-doc-table .col-actions { width: 272px; text-align: left; }
 .invoice-doc-table .col-date { width: 104px; }
 .invoice-doc-table .col-payee { width: 140px; }
 .invoice-doc-table .col-account { width: 210px; }
@@ -2324,15 +2374,13 @@ body.selecting .claims-view {
   display: inline-block;
 }
 
+.inv-cell-editable:not(.is-editing) .inv-cell-text {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
 .inv-cell-editable:not(.is-editing):hover .inv-cell-text {
   background: var(--accent-soft);
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-@media (hover: none), (pointer: coarse) {
-  .inv-cell-editable:not(.is-editing) .inv-cell-text {
-    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 35%, transparent);
-  }
 }
 
 .inv-cell-editable.is-editing {
@@ -2389,7 +2437,7 @@ body.selecting .claims-view {
 }
 
 .inv-edit-cancel {
-  width: 24px;
+  width: auto;
   background: var(--surface-3);
   color: var(--text-2);
 }
@@ -2404,8 +2452,11 @@ body.selecting .claims-view {
 .inv-preview-btn,
 .inv-review-btn,
 .inv-unlink-btn {
-  width: 30px;
-  height: 30px;
+  min-height: 30px;
+}
+
+.inv-review-btn {
+  min-width: 104px;
 }
 
 .inv-preview-btn:hover {
@@ -2815,14 +2866,15 @@ body.selecting .claims-view {
     column-gap: 6px;
   }
 
-  .todo-item.show-selector {
+  /* The selector column is always there, so starting a link does not reflow the row. */
+  .todo-item:has(.select-indicator) {
     grid-template-columns: auto minmax(0, 1fr) auto;
     grid-template-areas:
       "selector content link"
       "selector meta link";
   }
 
-  .receipt-list li.show-selector {
+  .receipt-list li:has(.select-indicator) {
     grid-template-columns: auto minmax(0, 1fr) auto auto;
     grid-template-areas:
       "selector content link delete"
@@ -2860,16 +2912,18 @@ body.selecting .claims-view {
   .todo-item .link-btn,
   .receipt-list li .link-btn {
     grid-area: link;
+    align-self: start;
   }
 
   .receipt-list li .delete-btn {
     grid-area: delete;
+    align-self: start;
   }
 
   .link-btn,
   .delete-btn {
-    width: 40px;
-    height: 40px;
+    width: auto;
+    min-height: 40px;
   }
 
   .linked-section {
@@ -2953,18 +3007,12 @@ body.selecting .claims-view {
     border-radius: 0;
   }
 
-  .preview-overlay.has-navigation .preview-container {
-    max-width: calc(100% - 88px);
-  }
-
   .preview-nav {
-    width: 36px;
-    height: 44px;
-    font-size: 1.7rem;
+    width: auto;
+    min-height: 40px;
+    font-size: 0.8rem;
   }
 
-  .preview-previous { left: 4px; }
-  .preview-next { right: 4px; }
   .preview-review { padding: 10px 12px; gap: 8px; }
   .preview-amount-editor input { width: 94px; }
 
@@ -3315,14 +3363,16 @@ body.selecting .claims-view {
   }
 
   .inv-edit-cancel {
-    width: 40px;
+    width: auto;
+    min-height: 40px;
+    padding: 0 12px;
   }
 
   .inv-preview-btn,
   .inv-review-btn,
   .inv-unlink-btn {
-    width: 40px;
-    height: 40px;
+    width: auto;
+    min-height: 40px;
   }
 
   .invoice-doc-table tfoot {
@@ -3378,6 +3428,27 @@ body.selecting .claims-view {
 
   .backend-picker select {
     max-width: 120px;
+  }
+
+  /* Labelled header controls wrap onto their own row instead of overflowing. */
+  .app-header-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-brand,
+  .app-header-controls {
+    grid-column: 1;
+  }
+
+  .app-header-controls {
+    grid-row: 2;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    max-width: 100%;
+  }
+
+  .app-nav {
+    grid-row: 3;
   }
 }
 
@@ -3741,13 +3812,17 @@ a.receipt-source-tag:hover {
 }
 
 .settings-close {
-  width: 32px;
-  height: 32px;
-  padding: 0;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  gap: 4px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 650;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3768,6 +3843,8 @@ a.receipt-source-tag:hover {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding: 4px 20px 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 /* One block per integration: a head (title, one-line description, optional

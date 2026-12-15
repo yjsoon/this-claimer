@@ -15,8 +15,8 @@ import {
   getReceiptDisplayName,
   getComparableReceiptAmounts,
 } from './lib/match.js';
-import { openPreview, closePreview } from './lib/preview.js?v=20260914-preview-review';
-import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261025-shared-edits';
+import { openPreview, closePreview } from './lib/preview.js?v=20261215-computer-use';
+import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261215-computer-use';
 
 const claimsView = document.getElementById('claimsView');
 const navClaims = document.getElementById('navClaims');
@@ -791,6 +791,8 @@ function setLineReviewed(line, reviewed, btn) {
       'aria-label',
       reviewed ? 'Marked reviewed — tap to unmark' : 'Mark line as reviewed after checking receipt',
     );
+    const reviewLabel = btn.querySelector('.icon-btn-label');
+    if (reviewLabel) reviewLabel.textContent = reviewed ? 'Reviewed' : 'Review';
   }
   const row = btn?.closest('tr[data-id]');
   if (row) {
@@ -862,13 +864,14 @@ function renderInvoiceLineRow(line, accounts) {
       <td class="col-actions" data-label="Actions">
         <div class="inv-action-stack">
           <div class="inv-row-actions">
-            <button type="button" class="inv-preview-btn" title="Preview receipt" aria-label="Preview receipt">${EYE_ICON}</button>
+            <button type="button" class="inv-preview-btn" title="Preview receipt" aria-label="Preview receipt">${EYE_ICON}<span class="icon-btn-label">Preview</span></button>
             <button type="button" class="inv-review-btn${reviewed ? ' is-reviewed' : ''}"
                 aria-pressed="${reviewed ? 'true' : 'false'}"
                 aria-label="${reviewed ? 'Marked reviewed — tap to unmark' : 'Mark line as reviewed after checking receipt'}">
               <span class="inv-review-check" aria-hidden="true">✓</span>
+              <span class="icon-btn-label">${reviewed ? 'Reviewed' : 'Review'}</span>
             </button>
-            <button type="button" class="inv-unlink-btn" title="Unlink from invoice list" aria-label="Unlink from invoice list">⛔</button>
+            <button type="button" class="inv-unlink-btn" title="Unlink from invoice list" aria-label="Unlink from invoice list"><span aria-hidden="true">⛔</span><span class="icon-btn-label">Unlink</span></button>
           </div>
           ${invoiceSourceHtml(line)}
           ${invoiceID ? `<a class="inv-source-link" href="https://go.xero.com/AccountsPayable/Edit.aspx?InvoiceID=${encodeURIComponent(invoiceID)}" target="_blank" rel="noopener noreferrer">Draft pushed</a>` : ''}
@@ -1010,7 +1013,7 @@ function attachTextEditCell(cell, line, field, {
         <input type="${inputType}" class="inv-edit-input" value="${escapeHtml(String(editValue))}" ${inputAttrs}>
         <div class="inv-edit-actions">
           <button type="button" class="inv-edit-confirm" title="Save">Save</button>
-          <button type="button" class="inv-edit-cancel" title="Cancel">✕</button>
+          <button type="button" class="inv-edit-cancel">Cancel</button>
         </div>
       </div>`;
     const input = cell.querySelector('.inv-edit-input');
@@ -2541,9 +2544,10 @@ export function initInvoices() {
     detectGstBtn.disabled = true;
     let tagged = 0;
     let failed = 0;
+    showStatus('uploading', 'Detecting GST…');
     try {
       for (let round = 0; round < 30; round++) {
-        detectGstBtn.textContent = `Detecting… (${tagged})`;
+        showStatus('uploading', `Detecting GST… (${tagged} tagged)`);
         const response = await fetch(`${API_BASE}/gst-tags/pending?limit=8`, {
           method: 'POST',
           headers: authHeaders(),
@@ -2561,14 +2565,18 @@ export function initInvoices() {
         failed += result.failed;
         if (result.remaining <= 0 || result.processed === 0 || result.tagged === 0) break;
       }
-      detectGstBtn.textContent = failed ? `Done: ${tagged} tagged, ${failed} failed` : `Done: ${tagged} tagged`;
+      showStatus(
+        failed ? 'error' : 'success',
+        failed
+          ? `GST detection finished: ${tagged} tagged, ${failed} failed.`
+          : `GST detection finished: ${tagged} tagged.`,
+      );
       await refreshInvoicesView({ showLoading: false, reloadClaims: false });
     } catch (error) {
-      detectGstBtn.textContent = 'Detect GST failed';
+      showStatus('error', 'Detect GST failed. Try again.');
       console.error('GST detection failed', error);
     } finally {
       detectGstBtn.disabled = false;
-      setTimeout(() => { detectGstBtn.textContent = 'Detect GST'; }, 4000);
     }
   });
 }

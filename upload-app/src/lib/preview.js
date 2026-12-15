@@ -10,6 +10,7 @@ const previewPdf = document.getElementById('previewPdf');
 const previewSpinner = document.getElementById('previewSpinner');
 const previewReview = document.getElementById('previewReview');
 const previewReviewBtn = document.getElementById('previewReviewBtn');
+const previewReviewState = document.getElementById('previewReviewState');
 const previewPrevious = document.getElementById('previewPrevious');
 const previewNext = document.getElementById('previewNext');
 const previewAmountInput = document.getElementById('previewAmountInput');
@@ -36,6 +37,7 @@ function updatePreviewReview(reviewed) {
   previewReviewed = reviewed;
   previewReviewBtn.setAttribute('aria-pressed', String(reviewed));
   previewReviewBtn.title = `${reviewed ? 'Reviewed' : 'Not reviewed'} · Enter to toggle · ←/→ to navigate`;
+  if (previewReviewState) previewReviewState.textContent = reviewed ? 'Reviewed' : 'Not reviewed';
 }
 
 function clearPreviewMedia() {

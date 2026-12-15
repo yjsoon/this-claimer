@@ -1,13 +1,13 @@
 import { initTheme, initAuthUi, checkAuth, hidePasswordPrompt, setOnAuthSuccess } from './lib/core.js';
-import { initPreview } from './lib/preview.js?v=20260914-preview-review';
+import { initPreview } from './lib/preview.js?v=20261215-computer-use';
 import { initWebMcp } from './webmcp.js';
 import {
   initClaims,
   loadReceipts,
   loadYnabTodos,
   setOnClaimsLoadError,
-} from './claims.js?v=20261025-shared-edits';
-import { initGmail, loadGmailStatus, setOnGmailImported } from './gmail.js?v=20261015-ai';
+} from './claims.js?v=20261215-computer-use';
+import { initGmail, loadGmailStatus, setOnGmailImported } from './gmail.js?v=20261215-computer-use';
 import { initSettings } from './settings.js?v=20261015-ai';
 import { initAiSettings, loadAiSettings, refreshAiSettings } from './ai.js?v=20261015-ai';
 import {
@@ -18,7 +18,7 @@ import {
   navigateToMode,
   renderInvoiceClaimLoadError,
   renderInvoicesFromLoadedData,
-} from './invoices.js?v=20261027-new-draft';
+} from './invoices.js?v=20261215-computer-use';
 
 initTheme();
 initPreview();
