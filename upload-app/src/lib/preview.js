@@ -66,6 +66,7 @@ export async function openPreview(key, displayName, { amount = 0, onAmountChange
   previewReview.hidden = !previewReviewAction;
   previewOverlay.classList.toggle('has-review-action', Boolean(previewReviewAction));
   previewOverlay.classList.add('active');
+  placeStatus();
   document.body.style.overflow = 'hidden';
   // Keep keyboard input in the dialog rather than on the invoice row or PDF viewer.
   previewClose.focus({ preventScroll: true });

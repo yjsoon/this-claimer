@@ -91,6 +91,7 @@ export function showPasswordPrompt(message = '') {
   rememberMe.checked = shouldRemember();
   passwordInput.focus();
   if (message) showStatus('error', message);
+  else placeStatus();
 }
 
 // A message shown in the prompt was about the prompt; it is stale once the
