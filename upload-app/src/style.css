@@ -2368,26 +2368,28 @@ body.selecting .claims-view {
 .invoice-section-table-wrap {
   overflow-x: auto;
   max-width: 100%;
-  /* The table is at least 1200px so Memo keeps a column. The scroll stays
-     inside the section instead of widening the page. */
+  /* Below 1180px the columns keep their widths and this section scrolls, so
+     Memo does not collapse into Account. The scroll stays inside the section. */
   contain: inline-size;
 }
 
 .invoice-doc-table {
   width: 100%;
-  min-width: 1200px;
+  /* 1094px is this section's inner width at a 1180px window. From there up the
+     table grows with the section, so Amount and Total stay on screen. */
+  min-width: 1094px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.86rem;
 }
 
 /* Wide enough for Preview and Review side by side; Unlink and the source wrap
-   under them, which leaves the memo column most of the room it had. */
+   under them. Account gives up the width Memo needs, and the account name wraps. */
 .invoice-doc-table .col-actions { width: 212px; text-align: left; }
 .invoice-doc-table .col-date { width: 104px; }
 .invoice-doc-table .col-payee { width: 140px; }
 .invoice-doc-table .col-memo { width: 168px; }
-.invoice-doc-table .col-account { width: 210px; }
+.invoice-doc-table .col-account { width: 104px; }
 .invoice-doc-table .col-type { width: 116px; }
 .invoice-doc-table .col-tax { width: 150px; }
 .invoice-doc-table .col-amount { width: 100px; }
