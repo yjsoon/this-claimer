@@ -4,7 +4,7 @@
 // page only shows a quiet status line and, when an account breaks, a notice.
 import { API_BASE } from './lib/constants.js';
 import { authHeaders, escapeHtml, showStatus } from './lib/core.js';
-import { openSettings, setSettingsAttention } from './settings.js?v=20261015-ai';
+import { openSettings, setSettingsAttention } from './settings.js?v=20261215-ui-polish';
 
 const section = document.getElementById('gmailSettingsSection');
 const countEl = document.getElementById('gmailCount');
@@ -247,10 +247,7 @@ async function saveClient(event) {
 async function copyRedirect() {
   try {
     await navigator.clipboard.writeText(redirectEl.textContent);
-    copyRedirectBtn.textContent = 'Copied';
-    setTimeout(() => {
-      copyRedirectBtn.textContent = 'Copy';
-    }, 1500);
+    showStatus('success', 'Copied the redirect URI.');
   } catch (_err) {
     showStatus('error', "Couldn't copy. Select the address and copy it instead.");
   }

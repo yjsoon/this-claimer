@@ -1,5 +1,5 @@
 import { API_BASE } from './constants.js';
-import { authHeaders } from './core.js';
+import { authHeaders, placeStatus } from './core.js';
 
 const previewOverlay = document.getElementById('previewOverlay');
 const previewBackdrop = previewOverlay.querySelector('.preview-backdrop');
@@ -10,6 +10,7 @@ const previewPdf = document.getElementById('previewPdf');
 const previewSpinner = document.getElementById('previewSpinner');
 const previewReview = document.getElementById('previewReview');
 const previewReviewBtn = document.getElementById('previewReviewBtn');
+const previewReviewState = document.getElementById('previewReviewState');
 const previewPrevious = document.getElementById('previewPrevious');
 const previewNext = document.getElementById('previewNext');
 const previewAmountInput = document.getElementById('previewAmountInput');
@@ -36,6 +37,16 @@ function updatePreviewReview(reviewed) {
   previewReviewed = reviewed;
   previewReviewBtn.setAttribute('aria-pressed', String(reviewed));
   previewReviewBtn.title = `${reviewed ? 'Reviewed' : 'Not reviewed'} · Enter to toggle · ←/→ to navigate`;
+  if (previewReviewState) previewReviewState.textContent = reviewed ? 'Reviewed' : 'Not reviewed';
+}
+
+// The click confirms this line, then opens the next one or closes on the last.
+function updatePreviewConfirm(hasNext) {
+  const label = previewReviewBtn.querySelector('.icon-btn-label');
+  if (label) label.textContent = hasNext ? 'Confirm & next' : 'Confirm & close';
+  previewReviewBtn.setAttribute('aria-label', hasNext
+    ? 'Confirm invoice line and open the next one'
+    : 'Confirm invoice line and close');
 }
 
 function clearPreviewMedia() {
@@ -57,11 +68,11 @@ export async function openPreview(key, displayName, { amount = 0, onAmountChange
   previewPrevious.hidden = previewNext.hidden = !previewNavigateAction;
   previewPrevious.disabled = !hasPrevious;
   previewNext.disabled = !hasNext;
-  previewOverlay.classList.toggle('has-navigation', Boolean(previewNavigateAction));
   previewAmountAction = typeof onAmountChange === 'function' ? onAmountChange : null;
   previewAmountValue = amount;
   previewAmountInput.value = amount.toFixed(2);
   updatePreviewReview(reviewed);
+  updatePreviewConfirm(hasNext);
   previewReview.hidden = !previewReviewAction;
   previewOverlay.classList.toggle('has-review-action', Boolean(previewReviewAction));
   previewOverlay.classList.add('active');
@@ -119,6 +130,8 @@ export function closePreview() {
   previewNavigateAction = null;
   previewAmountAction = null;
   previewReview.hidden = true;
+  // An outcome shown over the preview goes back to the page with the user.
+  placeStatus();
   setTimeout(() => {
     if (request === previewRequest) clearPreviewMedia();
   }, 250);

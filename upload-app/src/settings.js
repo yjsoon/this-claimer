@@ -2,15 +2,12 @@
 // room for more), opened from the gear in the header. Sections register their
 // own content; this module owns opening, closing, focus and the attention dot.
 
+import { placeStatus } from './lib/core.js';
+
 const dialog = document.getElementById('settingsDialog');
 const openBtn = document.getElementById('settingsBtn');
 const closeBtn = document.getElementById('settingsClose');
 const alertDot = document.getElementById('settingsAlert');
-// The status toast lives outside the dialog; while the modal is open the rest
-// of the page is inert and under the backdrop, so the toast moves inside it.
-const statusEl = document.getElementById('status');
-const statusHome = statusEl?.parentNode || null;
-const statusNext = statusEl?.nextSibling || null;
 
 const attention = new Map();
 let onOpen = () => {};
@@ -35,7 +32,9 @@ export function openSettings({ focus } = {}) {
   returnFocusTo = document.activeElement instanceof HTMLElement ? document.activeElement : openBtn;
   if (typeof dialog.showModal === 'function') dialog.showModal();
   else dialog.setAttribute('open', '');
-  if (statusEl) dialog.append(statusEl);
+  // The page is inert and under the backdrop while the modal is open, so the
+  // status line moves into the dialog's own slot.
+  placeStatus();
   const body = dialog.querySelector('.settings-body');
   if (body) body.scrollTop = 0;
   const target = focus && dialog.querySelector(focus);
@@ -72,7 +71,7 @@ export function initSettings({ onOpen: openHandler } = {}) {
 
   // Esc fires cancel then close; either way, hand focus back to where it came from.
   dialog.addEventListener('close', () => {
-    if (statusEl && statusHome) statusHome.insertBefore(statusEl, statusNext);
+    placeStatus();
     const target = returnFocusTo && document.contains(returnFocusTo) ? returnFocusTo : openBtn;
     returnFocusTo = null;
     target.focus({ preventScroll: true });

@@ -40,7 +40,7 @@
   --warn-soft: #fff6e1;
   --warn-border: #f3d58e;
 
-  --danger: #dc2626;
+  --danger: #c22525;
   --danger-soft: #fdeceb;
   --danger-border: #f4bdb9;
 
@@ -289,7 +289,8 @@ h2 > span {
   text-decoration-color: color-mix(in srgb, var(--accent) 40%, transparent);
 }
 
-/* Square icon buttons used in list rows */
+/* Icon buttons keep their icon and a visible word. Width stays put when the
+   word changes (Link/Preview, Review/Reviewed) so the next control does not jump. */
 .icon-btn,
 .link-btn,
 .delete-btn,
@@ -299,22 +300,47 @@ h2 > span {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 34px;
-  height: 34px;
-  padding: 0;
+  gap: 4px;
+  width: auto;
+  min-width: 34px;
+  height: auto;
+  min-height: 34px;
+  padding: 4px 8px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border);
   background: var(--surface);
-  color: var(--text-3);
+  color: var(--text-2);
   flex-shrink: 0;
+  white-space: nowrap;
   transition: background 0.15s, color 0.15s, border-color 0.15s;
 }
 
+.icon-btn-label {
+  font-size: 0.75rem;
+  font-weight: 650;
+  line-height: 1.1;
+}
+
+.link-btn {
+  min-width: 92px;
+}
+
+/* Select and Deselect share one width, so ticking a claim does not move the row. */
+.claim-link-btn {
+  min-width: 112px;
+}
+
+.delete-btn {
+  min-width: 84px;
+}
+
+.inv-unlink-icon,
 .link-btn svg,
 .delete-btn svg,
 .inv-eye-icon {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
 }
 
 .link-btn:hover {
@@ -336,20 +362,6 @@ h2 > span {
   background: var(--danger-soft);
   border-color: transparent;
   color: var(--danger);
-}
-
-/* With a pointer, the destructive control stays out of the way until the row is hovered or focused */
-@media (hover: hover) and (pointer: fine) {
-  .receipt-list li .delete-btn {
-    opacity: 0;
-    transition: opacity 0.12s ease, background 0.15s, color 0.15s, border-color 0.15s;
-  }
-
-  .receipt-list li:hover .delete-btn,
-  .receipt-list li:focus-within .delete-btn,
-  .receipt-list li .delete-btn:focus-visible {
-    opacity: 1;
-  }
 }
 
 /* Chips: small status labels */
@@ -440,7 +452,8 @@ select {
   position: sticky;
   top: 0;
   z-index: 40;
-  margin: 0 calc(-1 * max(24px, env(safe-area-inset-right, 0px))) 20px calc(-1 * max(24px, env(safe-area-inset-left, 0px)));
+  /* The bottom margin is the status line's reserved space; see .status-slot. */
+  margin: 0 calc(-1 * max(24px, env(safe-area-inset-right, 0px))) var(--status-reserve) calc(-1 * max(24px, env(safe-area-inset-left, 0px)));
   padding: max(10px, env(safe-area-inset-top, 0px)) max(24px, env(safe-area-inset-right, 0px)) 10px max(24px, env(safe-area-inset-left, 0px));
   background: var(--header-bg);
   backdrop-filter: saturate(160%) blur(12px);
@@ -541,6 +554,10 @@ select {
   display: inline-flex;
   align-items: center;
   gap: 8px;
+  /* Keeps its width, so the header grid sizes the controls to what they need
+     and the last button is not pushed off the edge. */
+  flex-shrink: 0;
+  white-space: nowrap;
   color: var(--text-3);
   font-size: 0.78rem;
   font-weight: 500;
@@ -557,9 +574,12 @@ select {
 .btn-header-icon {
   position: relative;
   flex-shrink: 0;
-  width: 32px;
-  height: 32px;
-  padding: 0;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  gap: 6px;
+  white-space: nowrap;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   background: var(--surface);
@@ -573,6 +593,13 @@ select {
 .btn-header-icon svg {
   width: 16px;
   height: 16px;
+  flex-shrink: 0;
+}
+
+/* One width for Light, Dark and System, so cycling the theme does not move
+   the controls beside it. */
+.btn-theme-toggle {
+  min-width: 96px;
 }
 
 .btn-header-icon:hover {
@@ -589,14 +616,21 @@ select {
   background: var(--danger);
 }
 
-.btn-header-icon .attention-dot {
-  position: absolute;
-  top: -3px;
-  right: -3px;
-  width: 9px;
-  height: 9px;
-  border: 2px solid var(--bg);
-  box-sizing: content-box;
+.settings-attention {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--danger);
+  font-size: 0.72rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.settings-attention .attention-dot {
+  position: static;
+  width: 7px;
+  height: 7px;
+  border: 0;
 }
 
 /* ---------- Claims view: toolbar + upload ------------------------------- */
@@ -699,48 +733,146 @@ select {
   justify-content: flex-end;
 }
 
-/* ---------- Status toast ------------------------------------------------ */
+/* ---------- Status line ------------------------------------------------- */
+/* The outcome of the last action. It does not auto-hide.
+
+   On the page it hangs off the bottom of the sticky header, in the margin the
+   header reserves (--status-reserve). So it is on screen however far the page
+   is scrolled, and showing or dismissing it moves nothing. A message longer
+   than the reserved line grows over the content below instead of pushing it. */
+:root {
+  --status-line: 42px;
+  --status-reserve: calc(6px + var(--status-line) + 8px);
+}
+
+.status-slot {
+  position: absolute;
+  top: 100%;
+  left: 0;
+  right: 0;
+  padding: 6px max(24px, env(safe-area-inset-right, 0px)) 0 max(24px, env(safe-area-inset-left, 0px));
+  pointer-events: none;
+}
+
 .status {
-  position: fixed;
-  top: max(16px, env(safe-area-inset-top, 0px));
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 1500;
-  width: max-content;
-  max-width: min(calc(100vw - 32px), 560px);
-  padding: 10px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  max-width: 1240px;
+  min-height: var(--status-line);
+  margin: 0 auto;
+  padding: 4px 4px 4px 14px;
   border-radius: var(--radius);
-  border: 1px solid transparent;
-  text-align: center;
+  border: 1px solid var(--border);
+  text-align: left;
   font-size: 0.88rem;
   font-weight: 500;
   line-height: 1.4;
-  box-shadow: var(--shadow-md);
-  pointer-events: none;
-  display: none;
-  background: var(--surface);
+  /* Opaque: the page scrolls underneath it. The tint is layered on top. */
+  background-color: var(--surface);
   color: var(--text);
+  box-shadow: var(--shadow-md);
+  pointer-events: auto;
+}
+
+.status-text {
+  margin: 0;
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.status-dismiss,
+.status-details {
+  flex-shrink: 0;
+}
+
+.status-details-panel {
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--danger-border);
+  border-radius: var(--radius);
+  background: var(--danger-soft);
+  color: var(--danger);
+  font-size: 0.84rem;
+  line-height: 1.4;
+}
+
+.status-details-panel ul {
+  margin: 0;
+  padding-left: 1.15em;
+}
+
+.status-details-panel li + li {
+  margin-top: 4px;
 }
 
 .status.success {
-  display: block;
-  background: var(--success-soft);
+  background-image: linear-gradient(var(--success-soft), var(--success-soft));
   border-color: var(--success-border);
   color: var(--success);
 }
 
 .status.error {
-  display: block;
-  background: var(--danger-soft);
+  background-image: linear-gradient(var(--danger-soft), var(--danger-soft));
   border-color: var(--danger-border);
   color: var(--danger);
 }
 
 .status.uploading {
-  display: block;
-  background: var(--accent-soft);
-  border-color: transparent;
+  background-image: linear-gradient(var(--accent-soft), var(--accent-soft));
+  border-color: color-mix(in srgb, var(--accent) 25%, transparent);
   color: var(--accent-text);
+}
+
+/* Settings: a footer line that is always there, so the dialog keeps its height
+   and stays put when a message appears. A long message grows upward. */
+.settings-status-slot {
+  position: relative;
+  flex-shrink: 0;
+  height: calc(var(--status-line) + 12px);
+}
+
+.settings-status-slot .status {
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 6px;
+}
+
+/* Preview: over the top of the receipt, so the preview keeps its size. */
+.preview-status-slot {
+  position: relative;
+  z-index: 2;
+  flex-shrink: 0;
+  height: 0;
+}
+
+.preview-status-slot .status {
+  position: absolute;
+  top: 8px;
+  left: 12px;
+  right: 12px;
+}
+
+/* Password prompt: room for two lines under Submit, so the prompt does not
+   grow and re-centre when a wrong password is reported. */
+/* Tall enough that the longest prompt message, on three lines at 320px, stays
+   inside the modal. */
+.auth-status-slot {
+  position: relative;
+  height: 76px;
+  margin-top: 12px;
+}
+
+.auth-status-slot .status {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  min-height: 100%;
+  box-shadow: none;
 }
 
 /* ---------- Cards / panels --------------------------------------------- */
@@ -968,6 +1100,23 @@ select {
     margin-top: 0;
     flex-wrap: nowrap;
     align-self: center;
+  }
+}
+
+/* Tablet: the four actions sit under the suggestion instead of crowding it. */
+@media (max-width: 1100px) {
+  .match-review-item {
+    grid-template-columns: minmax(0, 1.1fr) auto minmax(0, 1fr);
+    grid-template-areas:
+      "claim arrow receipt"
+      "meta meta meta"
+      "alt alt alt"
+      "actions actions actions";
+  }
+
+  .match-review-row-actions {
+    flex-wrap: wrap;
+    justify-content: flex-start;
   }
 }
 
@@ -1218,6 +1367,10 @@ select {
   background: var(--surface-3);
 }
 
+.receipt-list li.empty-state {
+  justify-content: center;
+}
+
 .todo-content,
 .receipt-info {
   flex: 1;
@@ -1236,7 +1389,7 @@ select {
 }
 
 .receipt-name {
-  word-break: break-all;
+  overflow-wrap: break-word;
 }
 
 .todo-desc,
@@ -1295,7 +1448,7 @@ select {
 .todo-actions,
 .receipt-actions {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
   flex-shrink: 0;
   margin-left: 4px;
@@ -1305,19 +1458,21 @@ select {
   margin: 0;
 }
 
-/* Selection circle shown while picking */
+/* Selection circle keeps its space even before linking starts, so ticking a
+   row does not slide the Link and Delete controls out from under the cursor. */
 .select-indicator {
   width: 22px;
   height: 22px;
-  border: 2px solid var(--border-strong);
+  border: 2px solid transparent;
   border-radius: 999px;
-  background: var(--surface);
+  background: transparent;
   color: var(--on-accent);
-  display: none;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
   pointer-events: none;
+  visibility: hidden;
 }
 
 .select-indicator .checkmark {
@@ -1330,7 +1485,9 @@ select {
 
 .receipt-list li.show-selector .receipt-selector,
 .todo-item.show-selector .claim-selector {
-  display: inline-flex;
+  visibility: visible;
+  border-color: var(--border-strong);
+  background: var(--surface);
 }
 
 .receipt-list li.checked .select-indicator,
@@ -1622,6 +1779,8 @@ body.selecting .claims-view {
 }
 
 .action-bar #actionText {
+  flex: 1;
+  min-width: 0;
   font-size: 0.9rem;
   font-weight: 500;
   color: var(--text-2);
@@ -1631,6 +1790,10 @@ body.selecting .claims-view {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-shrink: 0;
+  /* The dock is anchored to the bottom of the window. Keeping the buttons on
+     its bottom edge holds them still when the sentence wraps to two lines. */
+  align-self: flex-end;
 }
 
 /* ---------- Generic states --------------------------------------------- */
@@ -1775,35 +1938,36 @@ body.selecting .claims-view {
   transform: scale(1) translateY(0);
 }
 
-.preview-overlay.has-navigation .preview-container {
-  max-width: min(calc(100vw - 128px), 820px);
-}
-
 .preview-nav {
-  position: absolute;
+  position: static;
   z-index: 1;
-  top: calc(50% - 24px);
-  width: 48px;
-  height: 48px;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 10px;
+  gap: 4px;
   border: 1px solid var(--border-strong);
-  border-radius: 999px;
+  border-radius: var(--radius-sm);
   background: var(--surface);
   color: var(--text);
-  font-size: 2rem;
-  line-height: 1;
-  box-shadow: var(--shadow-lg);
+  font-size: 0.8rem;
+  font-weight: 650;
+  line-height: 1.1;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .preview-nav[hidden] { display: none; }
 .preview-nav:disabled { opacity: 0.35; cursor: default; }
 .preview-nav:not(:disabled):hover { background: var(--surface-3); }
-.preview-previous { left: max(8px, calc(50% - 474px)); }
-.preview-next { right: max(8px, calc(50% - 474px)); }
 
 .preview-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
+  flex-wrap: wrap;
+  gap: 8px;
   flex-shrink: 0;
   padding: 12px 12px 12px 18px;
   border-bottom: 1px solid var(--border);
@@ -1822,22 +1986,28 @@ body.selecting .claims-view {
 }
 
 .preview-close {
-  display: flex;
+  display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 36px;
-  height: 36px;
+  gap: 4px;
+  width: auto;
+  min-height: 36px;
+  padding: 4px 8px;
   border: none;
   background: transparent;
   border-radius: var(--radius-sm);
-  color: var(--text-3);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 650;
   transition: background 0.15s ease, color 0.15s ease;
   flex-shrink: 0;
+  margin-left: auto;
 }
 
 .preview-close svg {
   width: 20px;
   height: 20px;
+  flex-shrink: 0;
 }
 
 .preview-close:hover {
@@ -1924,19 +2094,31 @@ body.selecting .claims-view {
 .preview-amount-editor > span { white-space: nowrap; }
 .preview-amount-editor input { width: 112px; font-weight: 600; }
 
+.preview-review-state {
+  margin: 0;
+  font-size: 0.82rem;
+  font-weight: 650;
+  color: var(--text-2);
+  white-space: nowrap;
+}
+
 .preview-review-btn {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  width: 40px;
-  height: 40px;
+  gap: 6px;
+  width: auto;
+  min-height: 40px;
+  padding: 0 14px;
   flex-shrink: 0;
   border: none;
   border-radius: 999px;
   background: var(--success);
   color: #fff;
-  font-size: 1.05rem;
+  font-size: 0.86rem;
   font-weight: 700;
+  /* "Confirm & next" and "Confirm & close" take the same space. */
+  min-width: 172px;
 }
 
 .preview-review-btn[aria-pressed="false"] {
@@ -1949,6 +2131,19 @@ body.selecting .claims-view {
 .preview-overlay.has-review-action .preview-image {
   min-height: 0;
   max-height: calc(90vh - 141px);
+}
+
+/* One size while a receipt loads and from one receipt to the next, so
+   Previous, Next, Close and Confirm stay where they are. Phones are already
+   full screen. */
+@media (min-width: 701px) {
+  .preview-content {
+    min-height: calc(90vh - 80px);
+  }
+
+  .preview-overlay.has-review-action .preview-content {
+    min-height: calc(90vh - 141px);
+  }
 }
 
 .preview-overlay.has-review-action .preview-pdf {
@@ -2172,21 +2367,31 @@ body.selecting .claims-view {
 
 .invoice-section-table-wrap {
   overflow-x: auto;
+  max-width: 100%;
+  /* Below 1180px the columns keep their widths and this section scrolls, so
+     Memo does not collapse into Account. The scroll stays inside the section. */
+  contain: inline-size;
 }
 
 .invoice-doc-table {
   width: 100%;
+  /* 1079px is this section's inner width at a 1180px window once a classic
+     15px scrollbar is in the way. Overlay scrollbars have room to spare. */
+  min-width: 1079px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.86rem;
 }
 
-.invoice-doc-table .col-actions { width: 128px; text-align: left; }
+/* Wide enough for Preview and Review side by side; Unlink and the source wrap
+   under them. Account gives up the width Memo needs, and the account name wraps. */
+.invoice-doc-table .col-actions { width: 212px; text-align: left; }
 .invoice-doc-table .col-date { width: 104px; }
 .invoice-doc-table .col-payee { width: 140px; }
-.invoice-doc-table .col-account { width: 210px; }
+.invoice-doc-table .col-memo { width: 168px; }
+.invoice-doc-table .col-account { width: 104px; }
 .invoice-doc-table .col-type { width: 116px; }
-.invoice-doc-table .col-tax { width: 150px; }
+.invoice-doc-table .col-tax { width: 135px; }
 .invoice-doc-table .col-amount { width: 100px; }
 
 .invoice-doc-table th,
@@ -2324,15 +2529,13 @@ body.selecting .claims-view {
   display: inline-block;
 }
 
+.inv-cell-editable:not(.is-editing) .inv-cell-text {
+  box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 35%, transparent);
+}
+
 .inv-cell-editable:not(.is-editing):hover .inv-cell-text {
   background: var(--accent-soft);
   box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 45%, transparent);
-}
-
-@media (hover: none), (pointer: coarse) {
-  .inv-cell-editable:not(.is-editing) .inv-cell-text {
-    box-shadow: inset 0 -1px 0 color-mix(in srgb, var(--accent) 35%, transparent);
-  }
 }
 
 .inv-cell-editable.is-editing {
@@ -2389,7 +2592,7 @@ body.selecting .claims-view {
 }
 
 .inv-edit-cancel {
-  width: 24px;
+  width: auto;
   background: var(--surface-3);
   color: var(--text-2);
 }
@@ -2401,11 +2604,29 @@ body.selecting .claims-view {
   gap: 4px;
 }
 
+/* Table layout: the buttons, the source and the draft link share one wrapping
+   run, so the second line holds Unlink and the source instead of adding a third. */
+@media (min-width: 701px) {
+  .inv-action-stack {
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 6px;
+  }
+
+  .inv-row-actions {
+    display: contents;
+  }
+}
+
 .inv-preview-btn,
 .inv-review-btn,
 .inv-unlink-btn {
-  width: 30px;
-  height: 30px;
+  min-height: 30px;
+}
+
+.inv-review-btn {
+  min-width: 104px;
 }
 
 .inv-preview-btn:hover {
@@ -2438,10 +2659,6 @@ body.selecting .claims-view {
   background: var(--success);
   border-color: var(--success);
   color: #fff;
-}
-
-.inv-unlink-btn {
-  font-size: 0.95rem;
 }
 
 .inv-unlink-btn:hover {
@@ -2620,8 +2837,59 @@ body.selecting .claims-view {
   font-size: 0.78em;
 }
 
+/* ---------- Rows in narrow columns -------------------------------------- */
+/* Below this width a column cannot hold the name, the date and amount, and
+   the labelled Link and Delete buttons side by side: the name is squeezed to
+   a few letters a line. The buttons take their own line under the text. */
+@media (max-width: 1180px) {
+  .todo-item,
+  .receipt-list li[data-key] {
+    display: grid;
+    grid-template-columns: auto auto auto minmax(0, 1fr) auto;
+    grid-template-areas:
+      "selector content content content meta"
+      "selector link    delete  .       .";
+    align-items: start;
+    gap: 8px;
+  }
+
+  .todo-item .select-indicator,
+  .receipt-list li .select-indicator {
+    grid-area: selector;
+    align-self: center;
+  }
+
+  .todo-content,
+  .receipt-info {
+    grid-area: content;
+  }
+
+  /* The wrapper dissolves so its children can take their own grid cells */
+  .todo-actions,
+  .receipt-actions {
+    display: contents;
+  }
+
+  .todo-meta,
+  .receipt-meta {
+    grid-area: meta;
+  }
+
+  .todo-item .link-btn,
+  .receipt-list li .link-btn {
+    grid-area: link;
+  }
+
+  .receipt-list li .delete-btn {
+    grid-area: delete;
+  }
+}
+
 /* ---------- Responsive: narrow screens --------------------------------- */
-@media (max-width: 900px) {
+/* The labelled header controls, with "Needs attention" showing, need about
+   950px beside the brand and the centred mode switch. Below that the mode
+   switch takes its own row. */
+@media (max-width: 1000px) {
   .app-header {
     padding-bottom: 0;
   }
@@ -2678,8 +2946,18 @@ body.selecting .claims-view {
   }
 
   .app-header {
-    margin: 0 calc(-1 * max(12px, env(safe-area-inset-right, 0px))) 12px calc(-1 * max(12px, env(safe-area-inset-left, 0px)));
+    margin: 0 calc(-1 * max(12px, env(safe-area-inset-right, 0px))) var(--status-reserve) calc(-1 * max(12px, env(safe-area-inset-left, 0px)));
     padding: max(8px, env(safe-area-inset-top, 0px)) max(12px, env(safe-area-inset-right, 0px)) 0 max(12px, env(safe-area-inset-left, 0px));
+  }
+
+  /* Dismiss is a taller touch target here, so the reserved line is too. */
+  :root {
+    --status-line: 46px;
+  }
+
+  .status-slot {
+    padding-left: max(12px, env(safe-area-inset-left, 0px));
+    padding-right: max(12px, env(safe-area-inset-right, 0px));
   }
 
   .backend-picker-label {
@@ -2793,63 +3071,22 @@ body.selecting .claims-view {
     padding: 6px 12px;
   }
 
-  /* Rows: text on the left with date and amount beneath it, buttons on the
-     right spanning both lines, so a row is only as tall as its text. */
+  /* Rows: text, then date and amount, then the labelled buttons on their own
+     line, so the buttons never squeeze the text. The selector column is
+     always there, so starting a link does not reflow the row. */
   .todo-item,
-  .receipt-list li {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) auto;
+  .receipt-list li[data-key] {
+    grid-template-columns: auto auto auto minmax(0, 1fr);
     grid-template-areas:
-      "content link"
-      "meta link";
-    align-items: center;
-    gap: 4px 10px;
+      "selector content content content"
+      "selector meta    meta    meta"
+      "selector link    delete  .";
+    gap: 6px 8px;
     padding: 10px 10px;
-  }
-
-  .receipt-list li {
-    grid-template-columns: minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "content link delete"
-      "meta link delete";
-    column-gap: 6px;
-  }
-
-  .todo-item.show-selector {
-    grid-template-columns: auto minmax(0, 1fr) auto;
-    grid-template-areas:
-      "selector content link"
-      "selector meta link";
-  }
-
-  .receipt-list li.show-selector {
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
-    grid-template-areas:
-      "selector content link delete"
-      "selector meta link delete";
-  }
-
-  .todo-item .select-indicator,
-  .receipt-list li .select-indicator {
-    grid-area: selector;
-    margin-right: 4px;
-  }
-
-  .todo-content,
-  .receipt-info {
-    grid-area: content;
-    flex: none;
-  }
-
-  /* The wrapper dissolves so its children can take their own grid cells */
-  .todo-actions,
-  .receipt-actions {
-    display: contents;
   }
 
   .todo-meta,
   .receipt-meta {
-    grid-area: meta;
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
@@ -2857,19 +3094,10 @@ body.selecting .claims-view {
     min-width: 0;
   }
 
-  .todo-item .link-btn,
-  .receipt-list li .link-btn {
-    grid-area: link;
-  }
-
-  .receipt-list li .delete-btn {
-    grid-area: delete;
-  }
-
   .link-btn,
   .delete-btn {
-    width: 40px;
-    height: 40px;
+    width: auto;
+    min-height: 40px;
   }
 
   .linked-section {
@@ -2953,26 +3181,45 @@ body.selecting .claims-view {
     border-radius: 0;
   }
 
-  .preview-overlay.has-navigation .preview-container {
-    max-width: calc(100% - 88px);
-  }
-
   .preview-nav {
-    width: 36px;
-    height: 44px;
-    font-size: 1.7rem;
+    width: auto;
+    min-height: 40px;
+    font-size: 0.8rem;
   }
 
-  .preview-previous { left: 4px; }
-  .preview-next { right: 4px; }
   .preview-review { padding: 10px 12px; gap: 8px; }
   .preview-amount-editor input { width: 94px; }
 
   .preview-header {
     padding-top: max(12px, env(safe-area-inset-top, 0px));
     padding-left: max(16px, env(safe-area-inset-left, 0px));
-    padding-right: max(12px, env(safe-area-inset-right, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
   }
+
+  .preview-filename {
+    order: -1;
+    flex: 1 0 100%;
+    margin-right: 0;
+    white-space: normal;
+    overflow: visible;
+    text-overflow: unset;
+    overflow-wrap: break-word;
+  }
+
+  .preview-review {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "amount amount"
+      "state action";
+    align-items: center;
+    gap: 10px 12px;
+    padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+
+  .preview-amount-editor { grid-area: amount; }
+  .preview-review-state { grid-area: state; }
+  .preview-review-btn { grid-area: action; }
 
   .preview-content {
     max-height: calc(100vh - 80px);
@@ -3001,8 +3248,8 @@ body.selecting .claims-view {
   }
 
   .preview-close {
-    width: 44px;
-    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
   }
 
   /* Invoices */
@@ -3112,6 +3359,11 @@ body.selecting .claims-view {
   .invoice-section-table-wrap {
     overflow-x: visible;
     margin-top: 0 !important;
+    contain: none;
+  }
+
+  .invoice-doc-table {
+    min-width: 0;
   }
 
   .invoice-doc-table thead {
@@ -3269,13 +3521,35 @@ body.selecting .claims-view {
 
   .invoice-doc-table tbody td.col-actions {
     width: auto;
-    justify-content: flex-end;
+    justify-content: flex-start;
     align-items: center;
     flex-wrap: wrap;
     padding-top: 8px;
     margin-top: 4px;
     border-top: 1px solid var(--border);
   }
+
+  /* Preview and Review on the first row. Unlink and the source on the second,
+     so neither runs past the card. */
+  .inv-action-stack {
+    display: grid;
+    grid-template-columns: auto auto;
+    justify-content: start;
+    align-items: center;
+    gap: 6px 8px;
+    width: 100%;
+    min-width: 0;
+  }
+
+  .inv-row-actions {
+    display: contents;
+  }
+
+  .inv-preview-btn { grid-column: 1; grid-row: 1; }
+  .inv-review-btn { grid-column: 2; grid-row: 1; }
+  .inv-unlink-btn { grid-column: 1; grid-row: 2; justify-self: start; }
+  .inv-action-stack > .inv-source-label { grid-column: 2; grid-row: 2; min-width: 0; }
+  .inv-action-stack > a.inv-source-link:not(.inv-source-label) { grid-column: 1 / -1; grid-row: 3; }
 
   .invoice-doc-table tbody td.empty-state {
     display: block;
@@ -3315,14 +3589,16 @@ body.selecting .claims-view {
   }
 
   .inv-edit-cancel {
-    width: 40px;
+    width: auto;
+    min-height: 40px;
+    padding: 0 12px;
   }
 
   .inv-preview-btn,
   .inv-review-btn,
   .inv-unlink-btn {
-    width: 40px;
-    height: 40px;
+    width: auto;
+    min-height: 40px;
   }
 
   .invoice-doc-table tfoot {
@@ -3371,13 +3647,90 @@ body.selecting .claims-view {
   }
 }
 
+/* Labelled header controls, with "Needs attention" showing, need about 550px
+   beside the brand. Below that they take their own row, and wrap if they must,
+   instead of running off the edge. */
+@media (max-width: 600px) {
+  .app-header-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .app-brand,
+  .app-header-controls {
+    grid-column: 1;
+  }
+
+  .app-header-controls {
+    grid-row: 2;
+    justify-self: start;
+    justify-content: flex-start;
+    flex-wrap: nowrap;
+    max-width: 100%;
+    gap: 6px;
+  }
+
+  /* The words sit beside Settings on a wide header. Here they would push the
+     theme button onto its own row and make the sticky header about 200px tall,
+     so the dot carries the warning and the words stay for the button name. */
+  .settings-attention-label {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+
+  .app-nav {
+    grid-row: 3;
+  }
+}
+
 @media (max-width: 420px) {
   .app-brand h1 {
     font-size: 0.95rem;
   }
 
   .backend-picker select {
-    max-width: 120px;
+    max-width: 104px;
+  }
+
+  .btn-theme-toggle {
+    min-width: 84px;
+  }
+
+  /* Three labelled buttons do not fit one row. Link selected keeps the first
+     row. Mark ready and Cancel keep the second, including while disabled. */
+  .action-buttons {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    width: 100%;
+  }
+
+  .action-buttons #confirmSelection {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+
+  .action-buttons #markReadySelection,
+  .action-buttons #cancelSelection {
+    width: 100%;
+  }
+
+  .action-buttons #cancelSelection {
+    grid-column: 1 / -1;
+  }
+
+  .action-buttons #markReadySelection:not([hidden]) ~ #cancelSelection {
+    grid-column: 2;
+  }
+
+  body.selecting .claims-view {
+    padding-bottom: calc(230px + env(safe-area-inset-bottom, 0px));
   }
 }
 
@@ -3411,6 +3764,13 @@ body.selecting .claims-view {
 
 :root[data-theme="dark"] .status.error {
   color: #fca5a5;
+}
+
+/* The dark-theme green is bright. White text on it is about 1.7:1. */
+:root[data-theme="dark"] .inv-review-btn.is-reviewed,
+:root[data-theme="dark"] .preview-review-btn:not([aria-pressed="false"]),
+:root[data-theme="dark"] .inv-edit-confirm {
+  color: #052e16;
 }
 
 /* Reduced motion */
@@ -3741,13 +4101,17 @@ a.receipt-source-tag:hover {
 }
 
 .settings-close {
-  width: 32px;
-  height: 32px;
-  padding: 0;
+  width: auto;
+  height: auto;
+  min-height: 32px;
+  padding: 4px 8px;
+  gap: 4px;
   border: none;
   border-radius: var(--radius-sm);
   background: transparent;
-  color: var(--text-3);
+  color: var(--text-2);
+  font-size: 0.8rem;
+  font-weight: 650;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -3756,6 +4120,7 @@ a.receipt-source-tag:hover {
 .settings-close svg {
   width: 18px;
   height: 18px;
+  flex-shrink: 0;
 }
 
 .settings-close:hover {
@@ -3768,6 +4133,8 @@ a.receipt-source-tag:hover {
   -webkit-overflow-scrolling: touch;
   overscroll-behavior: contain;
   padding: 4px 20px 8px;
+  flex: 1;
+  min-height: 0;
 }
 
 /* One block per integration: a head (title, one-line description, optional
@@ -3875,8 +4242,8 @@ a.receipt-source-tag:hover {
   }
 
   .settings-close {
-    width: 40px;
-    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
   }
 
   .gmail-notice {

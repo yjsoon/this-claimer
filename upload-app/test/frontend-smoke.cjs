@@ -448,6 +448,10 @@ async function main() {
   await page.waitForFunction(() => document.querySelector('#status')?.classList.contains('success'));
   if (uploadCount !== 1) throw new Error('extensionless image upload was not attempted');
 
+  // The status line stays until dismissed, never moves the page, and stays on screen when scrolled.
+  await page.locator('#status .status-dismiss').click();
+  assert.equal(await page.locator('#status').isHidden(), true, 'Dismiss should hide the status line');
+  const toolbarBeforeStatus = await page.locator('#findMatchesBtn').boundingBox();
   await page.locator('#fileInput').setInputFiles({
     name: 'receipt.exe',
     mimeType: 'image/png',
@@ -455,6 +459,22 @@ async function main() {
   });
   await page.waitForFunction(() => document.querySelector('#status')?.classList.contains('error'));
   if (uploadCount !== 1) throw new Error('disallowed extension should fail before upload');
+  assert.deepEqual(await page.locator('#findMatchesBtn').boundingBox(), toolbarBeforeStatus,
+    'a status message appearing must not move the controls below it');
+  await page.evaluate(() => {
+    document.querySelector('.container').style.minHeight = '3000px';
+    window.scrollTo(0, 1500);
+  });
+  const scrolledStatus = await page.locator('#status').evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return { top: rect.top, bottom: rect.bottom, viewportHeight: innerHeight, scrollY };
+  });
+  assert.ok(scrolledStatus.scrollY > 0 && scrolledStatus.top >= 0 && scrolledStatus.bottom <= scrolledStatus.viewportHeight,
+    `the status line must stay on screen when the page is scrolled: ${JSON.stringify(scrolledStatus)}`);
+  await page.evaluate(() => {
+    document.querySelector('.container').style.minHeight = '';
+    window.scrollTo(0, 0);
+  });
 
   await page.locator('#receiptList li[data-key="receipt-1.pdf"] .link-btn').click();
   await page.waitForSelector('#linkingDock:not([hidden])');
@@ -594,7 +614,9 @@ async function main() {
     ['inv-preview-btn', 'inv-review-btn', 'inv-unlink-btn'],
     'preview, review, and unlink actions should be grouped in that order',
   );
-  assert.equal(await rowActions.locator('.inv-unlink-btn').textContent(), '⛔');
+  assert.match(await rowActions.locator('.inv-unlink-btn').innerText(), /Unlink/);
+  assert.match(await rowActions.locator('.inv-preview-btn').innerText(), /Preview/);
+  assert.match(await rowActions.locator('.inv-review-btn').innerText(), /Review/);
   let unlinkConfirmShown = false;
   page.once('dialog', async (dialog) => {
     unlinkConfirmShown = true;
@@ -842,9 +864,75 @@ async function main() {
   const authPage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await setupMockApi(authPage);
   await authPage.goto(`http://127.0.0.1:${port}/invoices`, { waitUntil: 'networkidle' });
+  const promptStatus = '.auth-modal #status:not([hidden]) .status-text';
+  const promptControls = async () => ({
+    password: await authPage.locator('#passwordInput').boundingBox(),
+    submit: await authPage.locator('#authSubmit').boundingBox(),
+  });
+  const promptStatusOnTop = () => authPage.locator('#status').evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return element.contains(document.elementFromPoint(rect.left + 20, rect.top + rect.height / 2));
+  });
+  const controlsBeforeError = await promptControls();
+  await authPage.locator('#passwordInput').fill('wrong');
+  await authPage.locator('#authSubmit').click();
+  await authPage.locator(promptStatus).waitFor({ state: 'visible' });
+  assert.equal((await authPage.locator(promptStatus).textContent()).trim(), 'Invalid password');
+  assert.equal(await promptStatusOnTop(), true, 'a wrong-password message must be readable over the password prompt, not under it');
+  assert.deepEqual(await promptControls(), controlsBeforeError, 'a wrong-password message must not move the password field or Submit');
   await authPage.locator('#passwordInput').fill('test');
   await authPage.locator('#authSubmit').click();
   await authPage.waitForSelector('.invoice-section[data-bucket="nongst"] tr[data-id]');
+  assert.equal(await authPage.locator('.auth-modal #status').count(), 0, 'the status line should return to the page after sign-in');
+  assert.equal(await authPage.locator('#status').isVisible(), false, 'a prompt message must not outlive the prompt');
+
+  // A session that expires during Detect GST: the stop reason replaces the
+  // progress text, is readable over the prompt, and is gone after sign-in.
+  let gstTagRequests = 0;
+  await authPage.route('**/gst-tags/pending*', (route) => {
+    gstTagRequests++;
+    return route.fulfill({ status: 401, json: { error: 'Unauthorized' } });
+  });
+  await authPage.locator('#detectGstBtn').click();
+  await authPage.locator('#authOverlay').waitFor({ state: 'visible' });
+  await authPage.locator(promptStatus).waitFor({ state: 'visible' });
+  assert.equal((await authPage.locator(promptStatus).textContent()).trim(), 'GST detection stopped. Sign in and try again.');
+  assert.equal(await promptStatusOnTop(), true, 'the GST stop reason must be readable over the password prompt');
+  assert.deepEqual(await promptControls(), controlsBeforeError, 'the GST stop reason must not move the password field or Submit');
+  assert.equal(gstTagRequests, 1);
+  await authPage.locator('#passwordInput').fill('test');
+  await authPage.locator('#authSubmit').click();
+  await authPage.locator('#authOverlay').waitFor({ state: 'hidden' });
+  assert.equal(await authPage.locator('#status').isVisible(), false, 'no "Detecting GST" or "Sign in" text may remain after sign-in');
+  assert.equal(await authPage.locator('#detectGstBtn').isDisabled(), false);
+
+  // An outcome that was already on the page is not hidden by the prompt and
+  // is not lost by signing in.
+  const statusPlace = () => authPage.locator('#status').evaluate((element) => ({
+    slot: element.parentElement.dataset.statusSlot,
+    text: element.querySelector('.status-text').textContent,
+    shown: !element.hidden,
+  }));
+  await authPage.evaluate(async () => {
+    const core = await import('/lib/core.js');
+    core.showStatus('success', 'Receipt deleted');
+    core.showPasswordPrompt();
+  });
+  assert.deepEqual(await statusPlace(), { slot: 'auth', text: 'Receipt deleted', shown: true });
+  assert.equal(await promptStatusOnTop(), true, 'an outcome from before the prompt must be readable over it');
+  await authPage.locator('#passwordInput').fill('test');
+  await authPage.locator('#authSubmit').click();
+  await authPage.locator('#authOverlay').waitFor({ state: 'hidden' });
+  assert.deepEqual(await statusPlace(), { slot: 'page', text: 'Receipt deleted', shown: true },
+    'an outcome that was not about the prompt must survive sign-in');
+  // The preview has no reserved line, so it leaves an older outcome on the page
+  // instead of laying it over the receipt.
+  await authPage.locator('.invoice-section .inv-preview-btn').first().click();
+  await authPage.waitForSelector('#previewOverlay.active');
+  assert.equal((await statusPlace()).slot, 'page');
+  await authPage.locator('#previewClose').click();
+  await authPage.waitForSelector('#previewOverlay:not(.active)');
+  assert.deepEqual(await statusPlace(), { slot: 'page', text: 'Receipt deleted', shown: true });
 
   const receiptFailurePage = await browser.newPage({ viewport: { width: 390, height: 844 } });
   await receiptFailurePage.addInitScript(() => {
@@ -888,6 +976,11 @@ async function main() {
     }),
   }));
   const desktopViewLayout = await rowLayout();
+  const actionOverflow = await desktopRow.evaluate((row) => {
+    const cell = row.querySelector('td.col-actions').getBoundingClientRect();
+    return Math.max(...[...row.querySelectorAll('.inv-row-actions button')].map((button) => button.getBoundingClientRect().right - cell.right));
+  });
+  assert.ok(actionOverflow <= 0, `labelled invoice actions must stay inside the Actions cell, overflow ${actionOverflow}px`);
   await desktopRow.locator('.inv-description-memo').dblclick();
   await desktopRow.locator('.inv-edit-input').waitFor();
   const desktopEditLayout = await rowLayout();
@@ -944,6 +1037,47 @@ async function main() {
   await previewRows.first().locator('.inv-preview-btn').click();
   await navigationPage.waitForFunction(() => document.querySelector('#previewPdf').src.startsWith('blob:'));
   await navigationPage.getByRole('button', { name: 'Previous invoice', exact: true }).waitFor();
+  // The preview is one size whatever it holds, so its controls do not move
+  // while a receipt loads or from one receipt to the next.
+  await navigationPage.waitForFunction(() => {
+    const transform = getComputedStyle(document.querySelector('.preview-container')).transform;
+    return transform === 'none' || transform === 'matrix(1, 0, 0, 1, 0, 0)';
+  });
+  const previewControls = () => navigationPage.evaluate(() => ['previewPrevious', 'previewNext', 'previewClose', 'previewReviewBtn'].map((id) => {
+    const rect = document.getElementById(id).getBoundingClientRect();
+    return [id, Math.round(rect.x), Math.round(rect.y)];
+  }));
+  const showPreviewMedia = (kind) => navigationPage.evaluate(async (shown) => {
+    const pdf = document.getElementById('previewPdf');
+    const image = document.getElementById('previewImage');
+    pdf.classList.toggle('visible', shown === 'pdf');
+    image.classList.toggle('visible', shown === 'image');
+    if (shown === 'image') {
+      image.src = 'data:image/svg+xml,%3Csvg xmlns="http://www.w3.org/2000/svg" width="120" height="80"/%3E';
+      await image.decode();
+    } else {
+      image.removeAttribute('src');
+    }
+  }, kind);
+  await showPreviewMedia('none');
+  const controlsWhileLoading = await previewControls();
+  await showPreviewMedia('image');
+  assert.deepEqual(await previewControls(), controlsWhileLoading, 'a small receipt image must not move the preview controls');
+  await showPreviewMedia('pdf');
+  assert.deepEqual(await previewControls(), controlsWhileLoading, 'a loaded PDF must not move the preview controls');
+  // An outcome raised over the preview is on top and clear of the controls.
+  await navigationPage.evaluate(async () => (await import('/lib/core.js')).showStatus('error', 'Save unavailable. Local backup kept.'));
+  const previewStatus = await navigationPage.locator('#status').evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const footer = document.getElementById('previewReview').getBoundingClientRect();
+    return {
+      slot: element.parentElement.dataset.statusSlot,
+      onTop: element.contains(document.elementFromPoint(rect.left + 20, rect.top + rect.height / 2)),
+      clearOfFooter: rect.bottom <= footer.top,
+    };
+  });
+  assert.deepEqual(previewStatus, { slot: 'preview', onTop: true, clearOfFooter: true });
+  await navigationPage.locator('#status .status-dismiss').click();
   assert.equal(await navigationPage.getByRole('button', { name: 'Previous invoice', exact: true }).isDisabled(), true);
   assert.equal(await navigationPage.getByRole('button', { name: 'Next invoice', exact: true }).isEnabled(), true);
   const firstFilename = await navigationPage.locator('#previewFilename').textContent();
@@ -977,7 +1111,7 @@ async function main() {
 
   await previewRows.last().locator('.inv-review-btn').click();
   await previewRows.first().locator('.inv-preview-btn').click();
-  await navigationPage.getByRole('button', { name: 'Confirm invoice line and advance; close after the last line' }).waitFor();
+  await navigationPage.getByRole('button', { name: 'Confirm invoice line and open the next one' }).waitFor();
   await navigationPage.locator('#previewReviewBtn').dblclick();
   assert.equal(await previewRows.first().locator('.inv-review-btn').getAttribute('aria-pressed'), 'true', 'tick must confirm the original line');
   assert.equal(await navigationPage.locator('#previewOverlay.active').count(), 1, 'tick should keep the next preview open');
@@ -1084,6 +1218,46 @@ async function main() {
     throw new Error(`320px header overflowed: ${JSON.stringify(compactLayout)}`);
   }
   if (!compactLayout.backendVisible) throw new Error('backend selector should be visible on compact Invoices view');
+
+  // Labelled header controls must fit at every layout, including with "Needs attention" showing.
+  await compactPage.evaluate(() => { document.querySelector('#settingsAlert').hidden = false; });
+  for (const width of [320, 375, 430, 600, 601, 700, 701, 1000, 1001, 1024, 1180, 1280]) {
+    await compactPage.setViewportSize({ width, height: 700 });
+    const header = await compactPage.evaluate(() => {
+      const rects = [...document.querySelectorAll('.app-brand, .app-nav, .app-header-controls > *')]
+        .filter((element) => element.getBoundingClientRect().width > 1)
+        .map((element) => element.getBoundingClientRect());
+      const overlap = rects.some((a, i) => rects.some((b, j) => j > i
+        && a.left < b.right - 0.5 && b.left < a.right - 0.5 && a.top < b.bottom - 0.5 && b.top < a.bottom - 0.5));
+      return { pageWidth: document.documentElement.scrollWidth, viewportWidth: innerWidth, right: Math.max(...rects.map((rect) => rect.right)), overlap };
+    });
+    assert.ok(header.pageWidth <= header.viewportWidth && header.right <= header.viewportWidth && !header.overlap,
+      `header controls must fit at ${width}px: ${JSON.stringify(header)}`);
+  }
+  await compactPage.evaluate(() => { document.querySelector('#settingsAlert').hidden = true; });
+
+  // Row labels must not squeeze the names, and the labelled Close keeps its icon on a phone.
+  await compactPage.locator('#navClaims').click();
+  await compactPage.waitForSelector('#receiptList li[data-key] .delete-btn', { state: 'attached' });
+  for (const width of [1280, 1024, 768]) {
+    await compactPage.setViewportSize({ width, height: 700 });
+    const narrowest = await compactPage.evaluate(() => Math.min(...[...document.querySelectorAll('#receiptList li[data-key] .receipt-info, #todoList .todo-item .todo-content')]
+      .map((element) => element.getBoundingClientRect().width)));
+    assert.ok(narrowest >= 150, `row text must keep a readable width beside Link and Delete at ${width}px, got ${narrowest}px`);
+  }
+  await compactPage.setViewportSize({ width: 320, height: 700 });
+  await compactPage.locator('#settingsBtn').click();
+  await compactPage.waitForSelector('#settingsDialog[open]');
+  const settingsCloseParts = await compactPage.locator('#settingsClose').evaluate((button) => {
+    const box = button.getBoundingClientRect();
+    return [...button.children].map((child) => {
+      const rect = child.getBoundingClientRect();
+      return { width: rect.width, inside: rect.left >= box.left - 0.5 && rect.right <= box.right + 0.5 };
+    });
+  });
+  assert.ok(settingsCloseParts.length === 2 && settingsCloseParts.every((part) => part.width >= 12 && part.inside),
+    `Settings Close must show its icon and its word on a phone: ${JSON.stringify(settingsCloseParts)}`);
+  await compactPage.locator('#settingsClose').click();
 
   const foodKey = '2026-10-21_140217_0f8c6339_2026-09-29_foodpanda_219.30.pdf';
   const foodLineId = `howmuch::${foodKey}::food-claim`;
@@ -1542,7 +1716,7 @@ async function main() {
   await badgePage.locator('.invoice-section .inv-preview-btn').first().click();
   await badgePage.waitForSelector('#previewOverlay.active');
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261025-shared-edits');
+    const { loadReceipts } = await import('/claims.js?v=20261215-ui-polish');
     await loadReceipts();
   });
   await badgePage.waitForSelector('#previewOverlay:not(.active)');
@@ -1622,7 +1796,7 @@ async function main() {
   badgePage.removeListener('dialog', acceptPendingBill);
   delete badgeState.holdInvoiceSave;
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261025-shared-edits');
+    const { loadReceipts } = await import('/claims.js?v=20261215-ui-polish');
     await loadReceipts();
   });
   assert.equal(await badgePush.isDisabled(), true, 'background refresh must preserve the in-flight push lock');

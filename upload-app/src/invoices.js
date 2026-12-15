@@ -15,8 +15,8 @@ import {
   getReceiptDisplayName,
   getComparableReceiptAmounts,
 } from './lib/match.js';
-import { openPreview, closePreview } from './lib/preview.js?v=20260914-preview-review';
-import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261025-shared-edits';
+import { openPreview, closePreview } from './lib/preview.js?v=20261215-ui-polish';
+import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261215-ui-polish';
 
 const claimsView = document.getElementById('claimsView');
 const navClaims = document.getElementById('navClaims');
@@ -51,6 +51,7 @@ const INVOICE_SORT_OPTIONS = [
   { value: 'description-asc', label: 'Description A-Z' },
 ];
 const EYE_ICON = '<svg class="inv-eye-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/></svg>';
+const UNLINK_ICON = '<svg class="inv-unlink-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 17H7a5 5 0 0 1 0-10h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/><path d="M4 20L20 4"/></svg>';
 
 let invoiceLines = [];
 let invoicePartyDisplay = 'source';
@@ -791,6 +792,8 @@ function setLineReviewed(line, reviewed, btn) {
       'aria-label',
       reviewed ? 'Marked reviewed — tap to unmark' : 'Mark line as reviewed after checking receipt',
     );
+    const reviewLabel = btn.querySelector('.icon-btn-label');
+    if (reviewLabel) reviewLabel.textContent = reviewed ? 'Reviewed' : 'Review';
   }
   const row = btn?.closest('tr[data-id]');
   if (row) {
@@ -862,13 +865,14 @@ function renderInvoiceLineRow(line, accounts) {
       <td class="col-actions" data-label="Actions">
         <div class="inv-action-stack">
           <div class="inv-row-actions">
-            <button type="button" class="inv-preview-btn" title="Preview receipt" aria-label="Preview receipt">${EYE_ICON}</button>
+            <button type="button" class="inv-preview-btn" title="Preview receipt" aria-label="Preview receipt">${EYE_ICON}<span class="icon-btn-label">Preview</span></button>
             <button type="button" class="inv-review-btn${reviewed ? ' is-reviewed' : ''}"
                 aria-pressed="${reviewed ? 'true' : 'false'}"
                 aria-label="${reviewed ? 'Marked reviewed — tap to unmark' : 'Mark line as reviewed after checking receipt'}">
               <span class="inv-review-check" aria-hidden="true">✓</span>
+              <span class="icon-btn-label">${reviewed ? 'Reviewed' : 'Review'}</span>
             </button>
-            <button type="button" class="inv-unlink-btn" title="Unlink from invoice list" aria-label="Unlink from invoice list">⛔</button>
+            <button type="button" class="inv-unlink-btn" title="Unlink from invoice list" aria-label="Unlink from invoice list">${UNLINK_ICON}<span class="icon-btn-label">Unlink</span></button>
           </div>
           ${invoiceSourceHtml(line)}
           ${invoiceID ? `<a class="inv-source-link" href="https://go.xero.com/AccountsPayable/Edit.aspx?InvoiceID=${encodeURIComponent(invoiceID)}" target="_blank" rel="noopener noreferrer">Draft pushed</a>` : ''}
@@ -1010,7 +1014,7 @@ function attachTextEditCell(cell, line, field, {
         <input type="${inputType}" class="inv-edit-input" value="${escapeHtml(String(editValue))}" ${inputAttrs}>
         <div class="inv-edit-actions">
           <button type="button" class="inv-edit-confirm" title="Save">Save</button>
-          <button type="button" class="inv-edit-cancel" title="Cancel">✕</button>
+          <button type="button" class="inv-edit-cancel">Cancel</button>
         </div>
       </div>`;
     const input = cell.querySelector('.inv-edit-input');
@@ -2535,15 +2539,20 @@ export function initInvoices() {
     detectGstBtn.disabled = true;
     let tagged = 0;
     let failed = 0;
+    showStatus('uploading', 'Detecting GST…');
     try {
       for (let round = 0; round < 30; round++) {
-        detectGstBtn.textContent = `Detecting… (${tagged})`;
+        showStatus('uploading', `Detecting GST… (${tagged} tagged)`);
         const response = await fetch(`${API_BASE}/gst-tags/pending?limit=8`, {
           method: 'POST',
           headers: authHeaders(),
         });
         if (response.status === 401) {
-          showPasswordPrompt();
+          showPasswordPrompt(
+            tagged
+              ? `GST detection stopped after ${tagged} tagged. Sign in and try again.`
+              : 'GST detection stopped. Sign in and try again.',
+          );
           return;
         }
         if (!response.ok) {
@@ -2555,14 +2564,18 @@ export function initInvoices() {
         failed += result.failed;
         if (result.remaining <= 0 || result.processed === 0 || result.tagged === 0) break;
       }
-      detectGstBtn.textContent = failed ? `Done: ${tagged} tagged, ${failed} failed` : `Done: ${tagged} tagged`;
+      showStatus(
+        failed ? 'error' : 'success',
+        failed
+          ? `GST detection finished: ${tagged} tagged, ${failed} failed.`
+          : `GST detection finished: ${tagged} tagged.`,
+      );
       await refreshInvoicesView({ showLoading: false, reloadClaims: false });
     } catch (error) {
-      detectGstBtn.textContent = 'Detect GST failed';
+      showStatus('error', 'Detect GST failed. Try again.');
       console.error('GST detection failed', error);
     } finally {
       detectGstBtn.disabled = false;
-      setTimeout(() => { detectGstBtn.textContent = 'Detect GST'; }, 4000);
     }
   });
 }

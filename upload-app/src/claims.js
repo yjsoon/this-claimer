@@ -44,7 +44,7 @@ import {
   describeMatchReason,
   makeSuggestionPairId,
 } from './lib/match.js';
-import { openPreview } from './lib/preview.js?v=20260914-preview-review';
+import { openPreview } from './lib/preview.js?v=20261215-ui-polish';
 import { getAiStatus, isClaudeConfigured, loadAiSettings } from './ai.js?v=20261015-ai';
 
 const dropzone = document.getElementById('dropzone');
@@ -221,10 +221,9 @@ async function uploadFile(file) {
   return response.json();
 }
 
-// Truncate error list for display
-function formatErrors(errors, max = 3) {
-  if (errors.length <= max) return errors.join(', ');
-  return errors.slice(0, max).join(', ') + ` ... and ${errors.length - max} more`;
+// One line for the count. The file names open from Details, in the page flow.
+function reportUploadResult(successCount, errors) {
+  showStatus('error', `${successCount} uploaded, ${errors.length} failed`, errors);
 }
 
 // Upload files in parallel with pre-validation
@@ -241,7 +240,7 @@ async function uploadFiles(files) {
   const validationErrors = validated.filter((v) => v.error).map((v) => v.error);
 
   if (validFiles.length === 0) {
-    showStatus('error', formatErrors(validationErrors));
+    reportUploadResult(0, validationErrors);
     return;
   }
 
@@ -251,15 +250,18 @@ async function uploadFiles(files) {
   const results = await Promise.allSettled(validFiles.map(uploadFile));
 
   const successCount = results.filter((r) => r.status === 'fulfilled').length;
-  const failures = results.filter((r) => r.status === 'rejected');
+  const failures = results.flatMap((result, index) => (
+    result.status === 'rejected'
+      ? [`${validFiles[index].name}: ${result.reason?.message || 'Upload failed'}`]
+      : []
+  ));
 
   if (failures.length === 0 && skippedCount === 0) {
     showStatus('success', `Uploaded ${successCount} receipt(s)`);
   } else if (failures.length === 0) {
     showStatus('success', `Uploaded ${successCount}, skipped ${skippedCount} invalid`);
   } else {
-    const errorMsgs = failures.map((r) => r.reason.message);
-    showStatus('error', `${successCount} uploaded, ${failures.length} failed: ${formatErrors(errorMsgs)}`);
+    reportUploadResult(successCount, [...validationErrors, ...failures]);
   }
 
   // Refresh list after upload
@@ -395,15 +397,15 @@ export async function loadReceipts() {
         const subLine = titleUnderName || gmailTag
           ? `<span class="receipt-sub">${titleUnderName}${gmailTag}</span>`
           : '';
-        const linkBtnIcon = `<svg class="icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        const linkBtnIcon = `<svg class="icon-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
             </svg>
-            <svg class="icon-preview" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <svg class="icon-preview" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7-11-7-11-7z"/>
               <circle cx="12" cy="12" r="3"/>
             </svg>`;
-        const deleteBtnIcon = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        const deleteBtnIcon = `<svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"/>
               <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
               <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/>
@@ -428,9 +430,11 @@ export async function loadReceipts() {
               </div>
               <button class="link-btn" title="Link to claim" aria-label="Link to claim">
                 ${linkBtnIcon}
+                <span class="icon-btn-label">Link</span>
               </button>
-              <button class="delete-btn" title="Delete receipt">
+              <button class="delete-btn" title="Delete receipt" aria-label="Delete receipt">
                 ${deleteBtnIcon}
+                <span class="icon-btn-label">Delete</span>
               </button>
             </div>
           </li>
@@ -1097,7 +1101,7 @@ function renderMatchReview() {
   matchReviewCount.textContent = `(${matchSuggestions.length})`;
   if (acceptAllClearBtn) {
     acceptAllClearBtn.hidden = clearCount === 0;
-    acceptAllClearBtn.textContent = clearCount > 0 ? `Accept all clear (${clearCount})` : 'Accept all clear';
+    acceptAllClearBtn.textContent = clearCount > 0 ? `Accept clear matches (${clearCount})` : 'Accept clear matches';
     acceptAllClearBtn.disabled = matchAcceptInFlight || clearCount === 0;
   }
   if (clearDismissedMatchesBtn) {
@@ -1335,25 +1339,20 @@ function updateActionBar() {
 
   updateLinkingContext();
   actionBar.classList.add('visible');
+  // Keep the same buttons on screen for the whole linking session. Enabling
+  // them, rather than inserting them, leaves Cancel where it was.
+  confirmSelection.hidden = false;
+  confirmSelection.textContent = 'Link selected';
 
   if (linkingSource === 'receipt') {
     const selectionCount = selectedClaimIds.size;
-    if (selectionCount === 0) {
-      actionText.textContent = 'Tick the claim this receipt belongs to, or mark it ready to claim without one';
-      confirmSelection.hidden = true;
-      confirmSelection.disabled = true;
-      markReadySelection.textContent = 'Mark ready';
-      markReadySelection.hidden = false;
-      markReadySelection.disabled = false;
-      return;
-    }
-
-    actionText.textContent = `${selectionCount} claim${selectionCount === 1 ? '' : 's'} selected`;
-    confirmSelection.textContent = `Link ${selectionCount} claim${selectionCount === 1 ? '' : 's'}`;
-    confirmSelection.hidden = false;
-    confirmSelection.disabled = false;
-    markReadySelection.hidden = true;
-    markReadySelection.disabled = true;
+    markReadySelection.hidden = false;
+    markReadySelection.textContent = 'Mark ready';
+    markReadySelection.disabled = selectionCount > 0;
+    confirmSelection.disabled = selectionCount === 0;
+    actionText.textContent = selectionCount === 0
+      ? 'Tick the claim this receipt belongs to, or mark it ready to claim without one'
+      : `${selectionCount} claim${selectionCount === 1 ? '' : 's'} selected`;
     return;
   }
 
@@ -1361,17 +1360,10 @@ function updateActionBar() {
   markReadySelection.disabled = true;
 
   const selectionCount = selectedReceiptKeys.size;
-  if (selectionCount === 0) {
-    actionText.textContent = 'Tick the receipt(s) for this claim';
-    confirmSelection.hidden = true;
-    confirmSelection.disabled = true;
-    return;
-  }
-
-  actionText.textContent = `${selectionCount} receipt${selectionCount === 1 ? '' : 's'} selected`;
-  confirmSelection.textContent = `Link ${selectionCount} receipt${selectionCount === 1 ? '' : 's'}`;
-  confirmSelection.hidden = false;
-  confirmSelection.disabled = false;
+  confirmSelection.disabled = selectionCount === 0;
+  actionText.textContent = selectionCount === 0
+    ? 'Tick the receipt(s) for this claim'
+    : `${selectionCount} receipt${selectionCount === 1 ? '' : 's'} selected`;
 }
 
 function applyLinkingHighlights() {
@@ -1430,10 +1422,28 @@ function applyLinkingHighlights() {
     li.classList.toggle('source-selected', isSource);
     const linkBtn = li.querySelector('.link-btn');
     if (linkBtn) {
-      const label = pickingForClaim ? 'Preview receipt' : 'Link to claim';
-      linkBtn.title = label;
-      linkBtn.setAttribute('aria-label', label);
+      const label = pickingForClaim ? 'Preview' : 'Link';
+      const description = pickingForClaim ? 'Preview receipt' : 'Link to claim';
+      linkBtn.title = description;
+      linkBtn.setAttribute('aria-label', description);
+      const text = linkBtn.querySelector('.icon-btn-label');
+      if (text) text.textContent = label;
     }
+  });
+
+  todoList.querySelectorAll('.claim-link-btn').forEach((linkBtn) => {
+    const selecting = linkingSource === 'receipt';
+    const selected = selecting && selectedClaimIds.has(linkBtn.closest('.todo-item')?.dataset.claimId);
+    const label = !selecting ? 'Link' : selected ? 'Deselect' : 'Select';
+    const description = !selecting
+      ? 'Link receipts to this claim'
+      : selected
+        ? 'Deselect this claim'
+        : 'Select this claim';
+    linkBtn.title = description;
+    linkBtn.setAttribute('aria-label', description);
+    const text = linkBtn.querySelector('.icon-btn-label');
+    if (text) text.textContent = label;
   });
 
   todoList.querySelectorAll('.todo-item[data-claim-id]').forEach((li) => {
@@ -1618,7 +1628,7 @@ function renderOutstandingClaims() {
       const accountName = (t.accountName || '').trim();
       const accountLabel = accountName || 'Unknown account';
       const accountLine = showAccount ? `<span class="todo-account">${escapeHtml(accountLabel)}</span>` : '';
-      const linkBtnIcon = `<svg class="icon-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+      const linkBtnIcon = `<svg class="icon-link" aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
               <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
             </svg>`;
@@ -1641,6 +1651,7 @@ function renderOutstandingClaims() {
             </div>
             <button class="link-btn claim-link-btn" title="Link receipts to this claim" aria-label="Link receipts to this claim">
               ${linkBtnIcon}
+              <span class="icon-btn-label">Link</span>
             </button>
           </div>
         </li>

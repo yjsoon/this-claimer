@@ -15,6 +15,8 @@ const rememberMe = document.getElementById('rememberMe');
 const themeToggle = document.getElementById('themeToggle');
 
 let onAuthSuccess = () => {};
+// True while the status line holds a message about the password prompt itself.
+let promptStatusShown = false;
 
 export function setOnAuthSuccess(fn) {
   onAuthSuccess = fn;
@@ -59,7 +61,7 @@ function resolveTheme(preference) {
 function updateThemeToggleUi(preference) {
   if (!themeToggle) return;
   const label = THEME_LABELS[preference] || 'System';
-  themeToggle.innerHTML = THEME_ICONS[preference] || THEME_ICONS.auto;
+  themeToggle.innerHTML = `${THEME_ICONS[preference] || THEME_ICONS.auto}<span class="icon-btn-label">${label}</span>`;
   themeToggle.setAttribute('aria-label', `Colour theme: ${label}. Click to change.`);
   themeToggle.setAttribute('title', `${label} theme`);
 }
@@ -84,14 +86,33 @@ export function authHeaders() {
   return token ? { 'X-Auth-Token': token } : {};
 }
 
-export function showPasswordPrompt() {
+// `message` says why the prompt opened. It replaces whatever the status line
+// held, such as the progress text of the action that just lost its session.
+// Without one, the outcome already on the page moves into the prompt so the
+// prompt does not hide it.
+export function showPasswordPrompt(message = '') {
   authOverlay.style.display = 'flex';
   rememberMe.checked = shouldRemember();
   passwordInput.focus();
+  if (message) showPromptStatus(message);
+  else placeStatus();
+}
+
+function showPromptStatus(message) {
+  showStatus('error', message);
+  promptStatusShown = true;
+}
+
+// A message about the prompt is stale once the password is retried or the
+// prompt goes. Any other outcome goes back to the page with the user.
+function clearPromptStatus() {
+  if (promptStatusShown) hideStatus();
 }
 
 export function hidePasswordPrompt() {
   authOverlay.style.display = 'none';
+  clearPromptStatus();
+  placeStatus();
 }
 
 export async function checkAuth() {
@@ -108,8 +129,7 @@ export async function checkAuth() {
     });
     if (response.status === 429) {
       // Locked out for a few minutes: keep the saved password, it may be right.
-      showPasswordPrompt();
-      showStatus('error', 'Too many attempts. Try again in a few minutes.');
+      showPasswordPrompt('Too many attempts. Try again in a few minutes.');
       return false;
     }
     if (response.status === 401) {
@@ -127,6 +147,7 @@ export async function handlePasswordSubmit() {
   const password = passwordInput.value.trim();
   if (!password) return;
 
+  clearPromptStatus();
   setAuthToken(password, rememberMe.checked);
 
   try {
@@ -135,34 +156,100 @@ export async function handlePasswordSubmit() {
     });
     if (response.status === 401 || response.status === 429) {
       clearAuthToken();
-      showStatus('error', response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
+      showPromptStatus(response.status === 429 ? 'Too many attempts. Try again in a few minutes.' : 'Invalid password');
       passwordInput.value = '';
+      passwordInput.focus();
       return;
     }
     hidePasswordPrompt();
     onAuthSuccess();
   } catch {
-    showStatus('error', 'Connection failed');
+    showPromptStatus('Connection failed');
   }
 }
 
-let statusHideTimer = null;
+const statusText = status?.querySelector('.status-text');
+const statusDismiss = status?.querySelector('.status-dismiss');
+const statusDetailsBtn = status?.querySelector('.status-details');
+const statusDetailsPanel = document.getElementById('statusDetails');
+const statusDetailsList = document.getElementById('statusDetailsList');
 
-export function showStatus(type, message) {
-  // A stale success timer must not hide a newer message.
-  if (statusHideTimer) {
-    clearTimeout(statusHideTimer);
-    statusHideTimer = null;
+function statusSlot(name) {
+  return document.querySelector(`[data-status-slot="${name}"]`);
+}
+
+// The page slot sits under whatever covers the page, so an outcome shown while
+// the password prompt, Settings or a preview is up goes into that layer's own
+// slot. Each slot reserves or overlays its space, so nothing moves when the
+// message appears or is dismissed.
+// The prompt and Settings reserve room, so they also take over a message that
+// was already showing when they opened. The preview does not: there the message
+// lies over the top of the receipt, so an older outcome stays on the page and
+// is readable again when the preview closes.
+function currentStatusSlot() {
+  if (authOverlay && authOverlay.style.display !== 'none') return statusSlot('auth');
+  if (document.getElementById('settingsDialog')?.open) return statusSlot('settings');
+  if (document.getElementById('previewOverlay')?.classList.contains('active')) return statusSlot('preview');
+  return null;
+}
+
+export function placeStatus() {
+  const slot = currentStatusSlot() || statusSlot('page');
+  if (status && slot && status.parentElement !== slot) slot.append(status);
+}
+
+function clearStatusDetails() {
+  if (statusDetailsList) statusDetailsList.replaceChildren();
+  if (statusDetailsBtn) {
+    statusDetailsBtn.hidden = true;
+    statusDetailsBtn.setAttribute('aria-expanded', 'false');
   }
+  if (statusDetailsPanel) statusDetailsPanel.hidden = true;
+}
+
+// `details` is the per-file list behind a one-line summary. It opens in the
+// page flow, so it pushes Upload receipts down instead of covering it.
+function setStatusDetails(details) {
+  clearStatusDetails();
+  if (!details?.length || !statusDetailsBtn || !statusDetailsList) return;
+  for (const item of details) {
+    const line = document.createElement('li');
+    line.textContent = String(item);
+    statusDetailsList.append(line);
+  }
+  statusDetailsBtn.hidden = false;
+}
+
+function hideStatus() {
+  if (!status) return;
+  promptStatusShown = false;
+  status.hidden = true;
+  status.className = 'status';
+  if (statusText) statusText.textContent = '';
+  clearStatusDetails();
+}
+
+if (statusDismiss) {
+  statusDismiss.addEventListener('click', hideStatus);
+}
+
+if (statusDetailsBtn && statusDetailsPanel) {
+  statusDetailsBtn.addEventListener('click', () => {
+    const open = statusDetailsPanel.hidden;
+    statusDetailsPanel.hidden = !open;
+    statusDetailsBtn.setAttribute('aria-expanded', open ? 'true' : 'false');
+  });
+}
+
+export function showStatus(type, message, details) {
+  if (!status) return;
+  promptStatusShown = false;
   status.className = `status ${type}`;
-  status.textContent = message;
-
-  if (type === 'success') {
-    statusHideTimer = setTimeout(() => {
-      statusHideTimer = null;
-      status.className = 'status';
-    }, 3000);
-  }
+  if (statusText) statusText.textContent = message;
+  else status.textContent = message;
+  setStatusDetails(details);
+  placeStatus();
+  status.hidden = false;
 }
 
 export function escapeHtml(str) {
