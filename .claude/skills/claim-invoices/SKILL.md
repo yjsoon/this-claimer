@@ -84,8 +84,12 @@ automatically; the **Detect GST** button backfills receipts without a verdict
 - **Buckets**: transport = accounts 451/452; GST = non-transport `INPUTY24`; non-GST
   = non-transport `NRINPUT`/`OPINPUT`.
 - **Attachments**: Xero allows 25 MB per attachment and 10 attachments per bill.
-  Up to 10 supported files upload individually; beyond that, embeddable receipts
-  (PDF/JPG/PNG) are merged into combined PDFs chunked at about 22 MB.
+  The browser normally merges the embeddable receipts (PDF/JPG/PNG) into one
+  combined PDF, and the worker attaches that single file whatever the receipt
+  count. Only when that PDF is missing or rejected (for example over 25 MB, or
+  an API caller that sends no `receiptPdf`) does the worker build attachments
+  itself: up to 10 supported files upload individually; beyond that they are
+  merged into combined PDFs chunked at about 22 MB.
   HEIC/HEIF/WEBP/GIF/TIFF can't be embedded → re-upload as PDF/JPG/PNG.
 
 ## Local testing

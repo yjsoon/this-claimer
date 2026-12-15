@@ -365,7 +365,7 @@ echo '{"merchant":"...","amount":99.99,...}' | npm run submit
 
 ### Volopay Category Mapping
 
-The submit script selects the first category option, then pauses so you can set the category from this table before continuing.
+The submit script always clicks the first category in the list and carries on filling the form; it stops at the category step only if that click fails. Set the correct category from this table during the final review pause, before you click Continue.
 
 | Expense Type | Volopay Category |
 |--------------|------------------|

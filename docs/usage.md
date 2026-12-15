@@ -38,9 +38,10 @@ A full-width **Invoices** tab in the web app assembles ready-to-claim items into
 monthly DRAFT bills in Xero, as an alternative to Volopay. Items split into GST / non-GST /
 transport (line items grouped by account, sorted by date); each line's account,
 GST flag and remark are editable. **Push to Xero (draft)** creates the bill (payee
-"Soon Yin Jie", tax-inclusive), attaches the receipts (up to 10 files
-individually, otherwise merged into combined PDFs under the 25 MB
-per-attachment cap), then presents a separate **Mark checked as claimed**
+"Soon Yin Jie", tax-inclusive), attaches the receipts (normally as one combined
+PDF built in the browser; if that PDF is missing or over Xero's 25 MB
+attachment limit, the worker attaches up to 10 files individually or merges
+them into combined PDFs), then presents a separate **Mark checked as claimed**
 action. That action tags the receipts and flips linked
 `TODO:` memos to `CLAIMED:` in their originating backend; creating the draft
 alone does not change claim memos.
@@ -118,7 +119,7 @@ npm install
 npm run submit -- claim.json
 ```
 
-The script fills all form fields and pauses for review before submit. If a dropdown option isn't found, it shows an alert and pauses for manual selection.
+The script fills all form fields and pauses for review before submit. If a dropdown option isn't found, it shows an alert and pauses for manual selection. The Volopay category is always the first option in the list; set the right one during the review pause.
 
 ## Overview
 
