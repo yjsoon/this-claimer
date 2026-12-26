@@ -153,6 +153,7 @@ interface YnabTransaction {
   claim_status?: 'to_claim' | 'claimed' | null;
   claimed_on?: string | null;
   category_name?: string | null;
+  cleared?: string | null;
   transfer_transaction_id: string | null;
   parent_transaction_id?: string | null;
   subtransactions?: YnabSubtransaction[];
@@ -175,6 +176,8 @@ interface YnabTodo {
   description: string;
   accountName: string;
   categoryName?: string;
+  // The charge's bank status: uncleared, cleared or reconciled.
+  cleared?: string;
   source: 'transaction' | 'subtransaction';
   parentTransactionId?: string;
   sourceUrl?: string;
@@ -457,6 +460,7 @@ function toYnabTodoFromTransaction(transaction: YnabTransaction, backend: Claims
     description,
     accountName: transaction.account_name || 'Unknown account',
     categoryName: transaction.category_name || undefined,
+    cleared: transaction.cleared || undefined,
     source: 'transaction',
   };
 }
@@ -473,6 +477,7 @@ function toYnabTodoFromSubtransaction(parent: YnabTransaction, subtransaction: Y
     description,
     accountName: parent.account_name || 'Unknown account',
     categoryName: subtransaction.category_name || parent.category_name || undefined,
+    cleared: parent.cleared || undefined,
     source: 'subtransaction',
     parentTransactionId: parent.id,
   };

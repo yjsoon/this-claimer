@@ -14,7 +14,7 @@ In documentation and examples, always use placeholders. `.env.example` documents
 
 ## Claims processing
 
-The `claims` skill handles matching claims with uploaded receipts. Before manual matching, run the auto-link helper from `scripts/`:
+The `claims` skill handles matching claims with uploaded receipts. To see what needs attention, run the read-only `npm run check:claims` from `scripts/` (HowMuch backend by default). It lists claims without receipts, transfers listed as two claims, receipts whose amount or date disagree with their claim, estimated FX amounts, unread receipts, and unlinked receipts. Before manual matching, run the auto-link helper from `scripts/`:
 
 ```bash
 npm run link:matches
