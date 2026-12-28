@@ -89,6 +89,12 @@ async function main() {
         row('transfer-out', 'Dinner', { claim_status: 'to_claim', transfer_transaction_id: 'in' }),
         row('split-in', 'Independent claim', { claim_status: 'to_claim', amount: 20000,
           transfer_transaction_id: 'split-parent', parent_transaction_id: 'split-parent' }),
+        // A split-linked side whose TODO memo only mirrors its split line
+        // (listed via the parent's subtransactions) must not be listed twice.
+        row('split-mirror', 'TODO: Phone line', { claim_status: null, amount: 6050,
+          transfer_transaction_id: 'phone-parent', parent_transaction_id: 'phone-parent' }),
+        row('phone-parent', null, { claim_status: null, amount: -11906,
+          subtransactions: [{ id: 'phone-line', memo: 'TODO: Phone line', amount: -6050 }] }),
         row('field-split', 'Group dinner', { claim_status: 'to_claim',
           subtransactions: [{ id: 'split', memo: 'TODO: Old part', amount: -5000 }] }),
       ] } }));
@@ -256,7 +262,7 @@ async function main() {
 
     const todos = await fetch(`${workerUrl}/ynab/todos`, { headers }).then(r => r.json());
     assert.deepEqual(todos.todos.map(todo => todo.id).sort(),
-      ['confirm-legacy', 'empty', 'field', 'field-split', 'legacy', 'split-in', 'transfer-out']);
+      ['confirm-legacy', 'empty', 'field', 'field-split', 'legacy', 'phone-line', 'split-in', 'transfer-out']);
     assert.equal(todos.todos.find(todo => todo.id === 'field').description, 'Dinner');
     assert.equal(todos.todos.find(todo => todo.id === 'empty').description, 'Claim');
     assert.equal(todos.todos.find(todo => todo.id === 'confirm-legacy').description, 'Hotel');

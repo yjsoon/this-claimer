@@ -464,6 +464,11 @@ function toYnabTodoFromTransaction(transaction: YnabTransaction, backend: Claims
     && !(backend === 'howmuch' && transaction.parent_transaction_id)) {
     return null;
   }
+  // A split-linked side only owns a claim set on it. A TODO memo there is
+  // the split line's memo mirrored across, and that line is listed itself.
+  if (backend === 'howmuch' && transaction.parent_transaction_id && transaction.claim_status == null) {
+    return null;
+  }
 
   return {
     id: transaction.id,
