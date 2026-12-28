@@ -30,19 +30,19 @@
       document.documentElement.dataset.themePreference = preference;
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261215-ui-polish">
+  <link rel="stylesheet" href="/style.css?v=20261228-fx-estimate">
   <!-- Preload the module graph so it loads in one round instead of a three-level waterfall -->
-  <link rel="modulepreload" href="/main.js?v=20261215-ui-polish">
-  <link rel="modulepreload" href="/claims.js?v=20261215-ui-polish">
-  <link rel="modulepreload" href="/gmail.js?v=20261215-ui-polish">
+  <link rel="modulepreload" href="/main.js?v=20261228-fx-estimate">
+  <link rel="modulepreload" href="/claims.js?v=20261228-fx-estimate">
+  <link rel="modulepreload" href="/gmail.js?v=20261228-fx-estimate">
   <link rel="modulepreload" href="/ai.js?v=20261015-ai">
-  <link rel="modulepreload" href="/settings.js?v=20261215-ui-polish">
-  <link rel="modulepreload" href="/invoices.js?v=20261215-ui-polish">
+  <link rel="modulepreload" href="/settings.js?v=20261228-fx-estimate">
+  <link rel="modulepreload" href="/invoices.js?v=20261228-fx-estimate">
   <link rel="modulepreload" href="/lib/constants.js">
   <link rel="modulepreload" href="/lib/core.js">
   <link rel="modulepreload" href="/lib/state.js">
   <link rel="modulepreload" href="/lib/match.js">
-  <link rel="modulepreload" href="/lib/preview.js?v=20261215-ui-polish">
+  <link rel="modulepreload" href="/lib/preview.js?v=20261228-fx-estimate">
 </head>
 <body>
   <div id="authOverlay" class="auth-overlay" style="display: none;">
@@ -376,7 +376,8 @@
       <div id="previewReview" class="preview-review" hidden>
         <label class="preview-amount-editor">
           Registered amount:
-          <span>S$ <input id="previewAmountInput" class="inv-edit-input" type="number" min="0" step="0.01" required aria-label="Registered amount (SGD)"></span>
+          <span><span id="previewAmountCurrency">S$</span> <input id="previewAmountInput" class="inv-edit-input" type="number" min="0" step="0.01" required aria-label="Registered amount (SGD)"></span>
+          <span id="previewAmountFx" class="preview-amount-fx" hidden>FX estimate · confirm posted SGD</span>
         </label>
         <p id="previewReviewState" class="preview-review-state">Not reviewed</p>
         <button id="previewReviewBtn" class="preview-review-btn" type="button" aria-label="Confirm invoice line and close"><span aria-hidden="true">✓</span><span class="icon-btn-label">Confirm &amp; close</span></button>
@@ -384,6 +385,6 @@
     </div>
   </div>
 
-  <script type="module" src="/main.js?v=20261215-ui-polish"></script>
+  <script type="module" src="/main.js?v=20261228-fx-estimate"></script>
 </body>
 </html>

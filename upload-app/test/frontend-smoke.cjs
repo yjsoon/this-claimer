@@ -1716,7 +1716,7 @@ async function main() {
   await badgePage.locator('.invoice-section .inv-preview-btn').first().click();
   await badgePage.waitForSelector('#previewOverlay.active');
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261215-ui-polish');
+    const { loadReceipts } = await import('/claims.js?v=20261228-fx-estimate');
     await loadReceipts();
   });
   await badgePage.waitForSelector('#previewOverlay:not(.active)');
@@ -1796,7 +1796,7 @@ async function main() {
   badgePage.removeListener('dialog', acceptPendingBill);
   delete badgeState.holdInvoiceSave;
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261215-ui-polish');
+    const { loadReceipts } = await import('/claims.js?v=20261228-fx-estimate');
     await loadReceipts();
   });
   assert.equal(await badgePush.isDisabled(), true, 'background refresh must preserve the in-flight push lock');

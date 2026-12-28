@@ -46,6 +46,8 @@
 
   --info-soft: #e7f1fb;
   --info-text: #0f4c81;
+  --fx-soft: #ffedd8;
+  --fx-text: #c2410c;
 
   --radius-sm: 7px;
   --radius: 10px;
@@ -92,6 +94,8 @@
 
   --info-soft: rgba(91, 157, 255, 0.12);
   --info-text: #9cc2ff;
+  --fx-soft: rgba(251, 146, 60, 0.14);
+  --fx-text: #fdba74;
 
   --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.4);
   --shadow-md: 0 10px 28px rgba(0, 0, 0, 0.45);
@@ -2093,6 +2097,16 @@ body.selecting .claims-view {
 
 .preview-amount-editor > span { white-space: nowrap; }
 .preview-amount-editor input { width: 112px; font-weight: 600; }
+.preview-amount-editor > .preview-amount-fx {
+  white-space: normal;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--fx-text);
+  background: var(--fx-soft);
+  border-radius: 999px;
+  padding: 2px 8px;
+}
+.preview-amount-fx[hidden] { display: none; }
 
 .preview-review-state {
   margin: 0;
@@ -2673,6 +2687,15 @@ body.selecting .claims-view {
 }
 
 /* Row states */
+/* Amount still estimated from a foreign currency; stale (below) wins. */
+.inv-row-fx td {
+  background: var(--fx-soft);
+}
+
+.inv-row-fx .inv-cell-amount .inv-cell-text {
+  color: var(--fx-text);
+}
+
 .invoice-doc-table tbody tr.inv-row-reviewed td:first-child {
 }
 
@@ -3395,6 +3418,14 @@ body.selecting .claims-view {
 
   .invoice-doc-table tbody tr.inv-row-reviewed {
     border-color: var(--success-border);
+  }
+
+  .invoice-doc-table tbody tr.inv-row-fx {
+    background: var(--fx-soft);
+  }
+
+  .inv-row-fx td {
+    background: transparent;
   }
 
   .invoice-doc-table tbody tr.inv-row-stale {

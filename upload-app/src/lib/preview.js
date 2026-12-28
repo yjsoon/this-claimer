@@ -14,6 +14,8 @@ const previewReviewState = document.getElementById('previewReviewState');
 const previewPrevious = document.getElementById('previewPrevious');
 const previewNext = document.getElementById('previewNext');
 const previewAmountInput = document.getElementById('previewAmountInput');
+const previewAmountCurrency = document.getElementById('previewAmountCurrency');
+const previewAmountFx = document.getElementById('previewAmountFx');
 let previewReviewAction = null;
 let previewNavigateAction = null;
 let previewAmountAction = null;
@@ -58,7 +60,7 @@ function clearPreviewMedia() {
   }
 }
 
-export async function openPreview(key, displayName, { amount = 0, onAmountChange = null, reviewed = false, onReview = null, onNavigate = null, hasPrevious = false, hasNext = false } = {}) {
+export async function openPreview(key, displayName, { amount = 0, fxEstimate = false, onAmountChange = null, reviewed = false, onReview = null, onNavigate = null, hasPrevious = false, hasNext = false } = {}) {
   const request = ++previewRequest;
   clearPreviewMedia();
   previewFilename.textContent = displayName;
@@ -71,6 +73,8 @@ export async function openPreview(key, displayName, { amount = 0, onAmountChange
   previewAmountAction = typeof onAmountChange === 'function' ? onAmountChange : null;
   previewAmountValue = amount;
   previewAmountInput.value = amount.toFixed(2);
+  previewAmountFx.hidden = !fxEstimate;
+  previewAmountCurrency.textContent = fxEstimate ? '≈ S$' : 'S$';
   updatePreviewReview(reviewed);
   updatePreviewConfirm(hasNext);
   previewReview.hidden = !previewReviewAction;

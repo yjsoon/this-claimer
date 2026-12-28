@@ -15,8 +15,8 @@ import {
   getReceiptDisplayName,
   getComparableReceiptAmounts,
 } from './lib/match.js';
-import { openPreview, closePreview } from './lib/preview.js?v=20261215-ui-polish';
-import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261215-ui-polish';
+import { openPreview, closePreview } from './lib/preview.js?v=20261228-fx-estimate';
+import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261228-fx-estimate';
 
 const claimsView = document.getElementById('claimsView');
 const navClaims = document.getElementById('navClaims');
@@ -597,6 +597,20 @@ function applySavedInvoiceEdits(lines) {
   });
 }
 
+// Same rule as scripts/check-claims.ts: an estimate note on the claim memo
+// still needs the posted SGD amount, unless the bank has reconciled the
+// charge. A receipt-only foreign line carries our own FX approximation.
+const FX_ESTIMATE_NOTE_RE = /TODO adjust|SGD est\.|\best\.? from\b/i;
+
+function isFxEstimate(claim, currency) {
+  if (!claim) return currency !== 'SGD';
+  return claim.cleared !== 'reconciled' && FX_ESTIMATE_NOTE_RE.test(claim.description || '');
+}
+
+function invoiceAmountText(line, amount = line.amount) {
+  return `${line.fxEstimate ? '≈ ' : ''}S$${Number(amount).toFixed(2)}`;
+}
+
 function buildInvoiceLines() {
   if (claimsLoadErrorMessage || claimsDataBackend !== getClaimsBackend()) {
     invoiceLines = [];
@@ -654,6 +668,7 @@ function buildInvoiceLines() {
         sourceAccount: claim ? (claim.accountName || 'Unknown account') : 'Receipt only',
         description,
         currency,
+        fxEstimate: isFxEstimate(claim, currency),
         amount: Number.isFinite(amount) ? Number(amount) : 0,
         accountCode: guessAccountCode(`${payee} ${description}`),
         gstShown: receipt.taggedGstShown === true,
@@ -861,7 +876,7 @@ function renderInvoiceLineRow(line, accounts) {
   const partyLabel = invoicePartyDisplay === 'source' ? 'Source' : 'Destination';
   const party = invoicePartyDisplay === 'source' ? line.sourceAccount : line.payee;
   return `
-    <tr data-id="${escapeHtml(line.id)}" class="${reviewed ? 'inv-row-reviewed' : ''}${invalidated ? ' inv-row-stale' : ''}">
+    <tr data-id="${escapeHtml(line.id)}" class="${reviewed ? 'inv-row-reviewed' : ''}${invalidated ? ' inv-row-stale' : ''}${line.fxEstimate ? ' inv-row-fx' : ''}">
       <td class="col-actions" data-label="Actions">
         <div class="inv-action-stack">
           <div class="inv-row-actions">
@@ -884,7 +899,7 @@ function renderInvoiceLineRow(line, accounts) {
       <td class="inv-cell-editable inv-cell-account" data-label="Account" data-field="accountCode" data-input="select" title="Tap to edit"><span class="inv-cell-text">${escapeHtml(accountLabel(line.accountCode, accounts))}</span></td>
       <td class="inv-cell-editable inv-cell-type" data-label="Type" data-field="section" data-input="type" title="Tap to edit"><span class="inv-cell-text">${escapeHtml(BUCKET_LABEL[section])}</span></td>
       <td class="inv-cell-editable inv-cell-tax" data-label="Tax" data-field="taxType" data-input="select" title="Tap to edit">${taxTypeCellHtml(deriveTaxType(line))}</td>
-      <td class="num inv-cell-editable inv-cell-amount" data-label="Amount" data-field="amount" data-input="text" title="Tap to edit"><span class="inv-cell-text">S$${Number(line.amount).toFixed(2)}</span></td>
+      <td class="num inv-cell-editable inv-cell-amount" data-label="Amount" data-field="amount" data-input="text" title="${line.fxEstimate ? 'Estimated from a foreign currency — confirm the posted SGD amount. ' : ''}Tap to edit"><span class="inv-cell-text">${invoiceAmountText(line)}</span></td>
     </tr>${invalidated ? renderInvoiceStaleNoteRow() : ''}`;
 }
 
@@ -1269,7 +1284,7 @@ function attachInvoiceRowEditors(tr, line, accounts) {
   attachTextEditCell(tr.querySelector('[data-field="amount"]'), line, 'amount', {
     inputType: 'number',
     inputAttrs: 'step="0.01" min="0"',
-    format: (v) => `S$${Number(v).toFixed(2)}`,
+    format: (v) => invoiceAmountText(line, v),
     parse: (v) => {
       const n = Number(v);
       return Number.isFinite(n) ? n : 0;
@@ -1282,11 +1297,12 @@ function attachInvoiceRowEditors(tr, line, accounts) {
     const previewIndex = previewButtons.indexOf(tr.querySelector('.inv-preview-btn'));
     openPreview(line.receiptKey, line.receiptName, {
       amount: Number(line.amount),
+      fxEstimate: line.fxEstimate,
       onAmountChange: (amount) => {
         line.amount = amount;
         saveInvoiceEdit(line.id, { amount });
         reaffirmLineReviewAfterEdit(line, tr);
-        tr.querySelector('[data-field="amount"] .inv-cell-text').textContent = `S$${amount.toFixed(2)}`;
+        tr.querySelector('[data-field="amount"] .inv-cell-text').textContent = invoiceAmountText(line);
         updateSectionHeaders();
       },
       hasPrevious: previewIndex > 0,
