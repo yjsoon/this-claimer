@@ -1,5 +1,5 @@
 // AI section of the Settings dialog: paste or remove provider keys (Claude,
-// MiniMax, Gemini), pick which one reads receipts first, and pick the Claude
+// MiniMax, Gemini, OpenRouter), pick which one reads receipts first, and pick the Claude
 // model.
 // Keys go to the worker (see worker/ai.ts) and are never sent back; the
 // browser only ever sees whether a key is set and its last four characters.
@@ -15,11 +15,13 @@ const KEY_PLACEHOLDERS = {
   anthropic: 'sk-ant-…',
   minimax: 'sk-cp-…',
   gemini: 'AIza…',
+  openrouter: 'sk-or-…',
 };
 
 const KEY_LINKS = {
   anthropic: 'https://platform.claude.com/settings/keys',
   gemini: 'https://aistudio.google.com/apikey',
+  openrouter: 'https://openrouter.ai/settings/keys',
 };
 
 let status = null;

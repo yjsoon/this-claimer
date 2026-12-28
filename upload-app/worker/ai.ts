@@ -6,7 +6,7 @@
 // falls back to the secret again.
 import Anthropic from '@anthropic-ai/sdk';
 
-export const AI_PROVIDERS = ['anthropic', 'minimax', 'gemini'] as const;
+export const AI_PROVIDERS = ['anthropic', 'minimax', 'gemini', 'openrouter'] as const;
 export type AiProvider = (typeof AI_PROVIDERS)[number];
 
 export const CLAUDE_MODELS = [
@@ -21,6 +21,7 @@ export interface AiEnv {
   ANTHROPIC_API_KEY?: string;
   GEMINI_API_KEY?: string;
   MINIMAX_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
   VISION_PROVIDER?: string;
   CLAUDE_MODEL?: string;
 }
@@ -29,12 +30,17 @@ const PROVIDER_LABELS: Record<AiProvider, string> = {
   anthropic: 'Claude (Anthropic)',
   minimax: 'MiniMax',
   gemini: 'Gemini',
+  openrouter: 'OpenRouter',
 };
 
-const ENV_KEY_NAMES: Record<AiProvider, 'ANTHROPIC_API_KEY' | 'MINIMAX_API_KEY' | 'GEMINI_API_KEY'> = {
+const ENV_KEY_NAMES: Record<
+  AiProvider,
+  'ANTHROPIC_API_KEY' | 'MINIMAX_API_KEY' | 'GEMINI_API_KEY' | 'OPENROUTER_API_KEY'
+> = {
   anthropic: 'ANTHROPIC_API_KEY',
   minimax: 'MINIMAX_API_KEY',
   gemini: 'GEMINI_API_KEY',
+  openrouter: 'OPENROUTER_API_KEY',
 };
 
 const SETTINGS_KEY = 'ai_settings';
@@ -76,6 +82,7 @@ export async function withAiSettings<E extends AiEnv>(env: E): Promise<E> {
   overlay.ANTHROPIC_API_KEY = keys.anthropic || env.ANTHROPIC_API_KEY;
   overlay.MINIMAX_API_KEY = keys.minimax || env.MINIMAX_API_KEY;
   overlay.GEMINI_API_KEY = keys.gemini || env.GEMINI_API_KEY;
+  overlay.OPENROUTER_API_KEY = keys.openrouter || env.OPENROUTER_API_KEY;
   overlay.VISION_PROVIDER = settings.visionProvider || env.VISION_PROVIDER;
   overlay.CLAUDE_MODEL = settings.claudeModel || env.CLAUDE_MODEL;
   resolvedEnvs.add(overlay);
@@ -103,12 +110,14 @@ function keyHint(key: string): string {
 }
 
 // Mirrors the auto choice in worker/index.ts: the VISION_PROVIDER var, else
-// MiniMax when it has a key (covered by the coding plan), else Claude, else Gemini.
+// MiniMax when it has a key (covered by the coding plan), else Claude, else
+// OpenRouter, else Gemini.
 export function preferredVisionProvider(env: AiEnv): AiProvider {
   const configured = (env.VISION_PROVIDER || '').toLowerCase();
   if (isProvider(configured)) return configured;
   if (env.MINIMAX_API_KEY) return 'minimax';
   if (env.ANTHROPIC_API_KEY) return 'anthropic';
+  if (env.OPENROUTER_API_KEY) return 'openrouter';
   return 'gemini';
 }
 
@@ -207,6 +216,15 @@ async function checkKey(provider: AiProvider, key: string): Promise<void> {
     ).catch(() => null);
     if (response && [400, 401, 403].includes(response.status)) {
       throw new AiSettingsInputError('Google rejected that Gemini key. Check it and try again.');
+    }
+  }
+
+  if (provider === 'openrouter') {
+    const response = await fetch('https://openrouter.ai/api/v1/key', {
+      headers: { Authorization: `Bearer ${key}` },
+    }).catch(() => null);
+    if (response && [401, 403].includes(response.status)) {
+      throw new AiSettingsInputError('OpenRouter rejected that key. Check it and try again.');
     }
   }
   // MiniMax has no cheap key check; the next receipt will tell.

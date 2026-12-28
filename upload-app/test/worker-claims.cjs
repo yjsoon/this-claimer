@@ -161,7 +161,7 @@ async function main() {
     }
     const authed = await fetch(`${workerUrl}/ai/settings`, { headers: { 'X-Auth-Token': 'test-auth' } });
     assert.equal(authed.status, 200);
-    assert.equal((await authed.json()).providers.length, 3);
+    assert.equal((await authed.json()).providers.length, 4);
 
     // Invoice overrides are shared, versioned independently from receipt bytes
     // and AI tags, and stale browsers/agents cannot overwrite a newer edit.

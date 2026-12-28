@@ -60,7 +60,7 @@ An alternative to Volopay: the web app's **Invoices** tab turns ready-to-claim i
 
 ## Receipt tagging
 
-- Vision tagging (amount, date, vendor, purpose, GST) is provider-switched. MiniMax coding-plan VLM (`sk-cp-` key) reads images only; Claude reads images and PDFs (model from `CLAUDE_MODEL`); Gemini reads everything, including HEIC. `VISION_PROVIDER` picks the first; every other provider with a key that can read the file type is a fallback, in the order MiniMax, Claude, Gemini.
+- Vision tagging (amount, date, vendor, purpose, GST) is provider-switched. MiniMax coding-plan VLM (`sk-cp-` key) reads images only; Claude reads images and PDFs (model from `CLAUDE_MODEL`); OpenRouter (`sk-or-` key) reads images and PDFs with the model in `OPENROUTER_MODEL`; Gemini reads everything, including HEIC. `VISION_PROVIDER` picks the first; every other provider with a key that can read the file type is a fallback, in the order MiniMax, Claude, OpenRouter, Gemini.
 - Use the Gemini model name `gemini-3-flash-preview` (hyphenated), not dotted/underscored variants.
 - The GST verdict is strictly "an explicit GST line is printed on the receipt", never inferred from vendor or total. A USD receipt can legitimately show SG GST (overseas-vendor-registration suppliers such as Fireworks AI). The invoice-line GST checkbox defaults from this verdict and remains the manual override.
 - For USD receipts, store SGD approximations at the day rate and at the day rate plus 3.25%.

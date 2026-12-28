@@ -46,6 +46,9 @@ wrangler secret put YNAB_BUDGET_ID
 wrangler secret put GEMINI_API_KEY
 # Optional model override (defaults to gemini-3-flash-preview)
 wrangler secret put GEMINI_MODEL
+# Optional: read receipts through OpenRouter (VISION_PROVIDER = "openrouter",
+# model in OPENROUTER_MODEL in wrangler.toml)
+wrangler secret put OPENROUTER_API_KEY
 ```
 
 ## 3. Deploy Upload App

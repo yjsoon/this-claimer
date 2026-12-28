@@ -57,12 +57,14 @@ crons = ["17 */4 * * *"]
 XERO_SCOPES = "openid profile email accounting.transactions accounting.contacts accounting.attachments accounting.settings.read offline_access"
 XERO_INPUT_TAXTYPE = "INPUTY24"
 # Receipt vision provider tried first for amount extraction + GST detection:
-# "minimax" (coding-plan VLM, image receipts), "anthropic" (Claude, images and
-# PDFs) or "gemini" (everything, including HEIC). Other providers with keys are
-# the fallbacks. Settings > AI in the app overrides this, and keys
-# pasted there override the MINIMAX_API_KEY / ANTHROPIC_API_KEY / GEMINI_API_KEY
-# secrets.
-VISION_PROVIDER = "minimax"
+# "openrouter" (images and PDFs, model from OPENROUTER_MODEL), "minimax"
+# (coding-plan VLM, image receipts), "anthropic" (Claude, images and PDFs) or
+# "gemini" (everything, including HEIC). Other providers with keys are the
+# fallbacks. Settings > AI in the app overrides this, and keys pasted there
+# override the OPENROUTER_API_KEY / MINIMAX_API_KEY / ANTHROPIC_API_KEY /
+# GEMINI_API_KEY secrets.
+VISION_PROVIDER = "openrouter"
+OPENROUTER_MODEL = "anthropic/claude-sonnet-5.6"
 # Gmail receipt import. GMAIL_RECEIPT_QUERY overrides the default Gmail search
 # for attachment receipts (see DEFAULT_RECEIPT_QUERY in worker/gmail.ts).
 # CF_ACCOUNT_ID is used with the CF_BROWSER_RENDERING_TOKEN secret to print

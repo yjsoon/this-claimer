@@ -56,6 +56,9 @@ global.fetch = async (input, init = {}) => {
       usage: { input_tokens: 10, output_tokens: 10 },
     });
   }
+  if (url.includes('openrouter.ai/api/v1/key')) {
+    return json(headers.get('authorization') === 'Bearer sk-or-v1-good-key-000000000000' ? 200 : 401, {});
+  }
   if (url.includes('generativelanguage.googleapis.com')) {
     return json(url.includes('key=good-gemini') ? 200 : 400, {});
   }
@@ -80,6 +83,7 @@ async function main() {
   await assert.rejects(ai.saveSettings(env, { keys: { anthropic: 'not-a-key' } }), ai.AiSettingsInputError);
   await assert.rejects(ai.saveSettings(env, { keys: { anthropic: BAD_KEY } }), /rejected/);
   await assert.rejects(ai.saveSettings(env, { keys: { gemini: 'bad-gemini-key-0000000000' } }), /rejected/);
+  await assert.rejects(ai.saveSettings(env, { keys: { openrouter: 'sk-or-v1-bad-key-0000000000000' } }), /OpenRouter rejected/);
   await assert.rejects(ai.saveSettings(env, { keys: { openai: GOOD_KEY } }), /Unknown AI provider/);
   await assert.rejects(ai.saveSettings(env, { visionProvider: 'openai' }), ai.AiSettingsInputError);
   await assert.rejects(ai.saveSettings(env, { claudeModel: 'gpt-5' }), ai.AiSettingsInputError);
@@ -87,6 +91,7 @@ async function main() {
 
   // A good key is stored and wins over the secret; choices override vars.
   await ai.saveSettings(env, { keys: { anthropic: GOOD_KEY, gemini: 'good-gemini-key-000000000000' } });
+  await ai.saveSettings(env, { keys: { openrouter: 'sk-or-v1-good-key-000000000000' } });
   await ai.saveSettings(env, { visionProvider: 'anthropic', claudeModel: 'claude-sonnet-5-5' });
   status = await ai.getSettingsStatus(env);
   assert.equal(byId(status).anthropic.source, 'app');
@@ -98,6 +103,7 @@ async function main() {
   const resolved = await ai.withAiSettings(env);
   assert.equal(resolved.ANTHROPIC_API_KEY, GOOD_KEY);
   assert.equal(resolved.GEMINI_API_KEY, 'good-gemini-key-000000000000');
+  assert.equal(resolved.OPENROUTER_API_KEY, 'sk-or-v1-good-key-000000000000');
   assert.equal(resolved.VISION_PROVIDER, 'anthropic');
   assert.equal(resolved.APP_SETTINGS, kv, 'bindings stay reachable');
   assert.equal(await ai.withAiSettings(resolved), resolved, 'resolving twice is free');

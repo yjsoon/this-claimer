@@ -30,6 +30,11 @@ const ALLOWED_MIME_EXTENSIONS: Record<string, string> = {
   'application/x-pdf': '.pdf',
 };
 const DEFAULT_GEMINI_MODEL = 'gemini-3-flash-preview';
+// OpenRouter calls the model from its own servers. The default is the same
+// Gemini model as the direct path; OPENROUTER_MODEL picks another.
+const OPENROUTER_URL = 'https://openrouter.ai/api/v1/chat/completions';
+const DEFAULT_OPENROUTER_MODEL = 'google/gemini-3-flash-preview';
+const OPENROUTER_IMAGE_MIMES = ['image/jpeg', 'image/png', 'image/webp', 'image/gif'];
 const DEFAULT_AMOUNT_TAG_BATCH = 3;
 const MAX_AMOUNT_TAG_BATCH = 8;
 const DEFAULT_GST_TAG_BATCH = 3;
@@ -110,11 +115,13 @@ interface Env {
   GEMINI_MODEL?: string;
   // Receipt vision tagging (amount extraction + GST detection) and smart
   // matching (see worker/ai.ts). VISION_PROVIDER picks the first provider to
-  // try ('minimax' | 'anthropic' | 'gemini'); the others with keys are the
+  // try ('minimax' | 'anthropic' | 'gemini' | 'openrouter'); the others with keys are the
   // fallbacks. Keys and choices saved in the app's Settings > AI (APP_SETTINGS
   // KV) win over these secrets/vars.
   MINIMAX_API_KEY?: string;
   ANTHROPIC_API_KEY?: string;
+  OPENROUTER_API_KEY?: string;
+  OPENROUTER_MODEL?: string;
   CLAUDE_MODEL?: string;
   VISION_PROVIDER?: string;
   APP_SETTINGS?: KVNamespace;
@@ -1027,6 +1034,73 @@ async function extractAmountWithGemini(env: Env, fileBuffer: ArrayBuffer, mimeTy
   };
 }
 
+async function callOpenRouterWithFile(
+  env: Env,
+  prompt: string,
+  fileBuffer: ArrayBuffer,
+  mimeType: string
+): Promise<{ text: string; model: string }> {
+  if (!env.OPENROUTER_API_KEY) {
+    throw new Error('Missing OPENROUTER_API_KEY');
+  }
+
+  const model = env.OPENROUTER_MODEL || DEFAULT_OPENROUTER_MODEL;
+  const dataUrl = `data:${mimeType};base64,${toBase64(fileBuffer)}`;
+  const filePart =
+    mimeType === 'application/pdf'
+      ? { type: 'file', file: { filename: 'receipt.pdf', file_data: dataUrl } }
+      : { type: 'image_url', image_url: { url: dataUrl } };
+
+  const response = await fetch(OPENROUTER_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Authorization: `Bearer ${env.OPENROUTER_API_KEY}`,
+    },
+    body: JSON.stringify({
+      model,
+      temperature: 0,
+      response_format: { type: 'json_object' },
+      messages: [{ role: 'user', content: [{ type: 'text', text: prompt }, filePart] }],
+    }),
+  });
+
+  if (!response.ok) {
+    const details = (await response.text()).slice(0, 300);
+    throw new Error(`OpenRouter ${response.status}: ${details}`);
+  }
+
+  // OpenRouter can return 200 with an error body when the upstream model fails.
+  const payload = (await response.json()) as {
+    model?: string;
+    error?: { code?: number; message?: string };
+    choices?: Array<{ message?: { content?: string | null } }>;
+  };
+  if (payload.error) {
+    throw new Error(`OpenRouter error ${payload.error.code ?? ''}: ${payload.error.message || 'unknown'}`.trim());
+  }
+  const text = payload.choices?.[0]?.message?.content?.trim();
+  if (!text) {
+    throw new Error('OpenRouter response did not contain text output');
+  }
+
+  return { text, model: payload.model || model };
+}
+
+async function extractAmountWithOpenRouter(env: Env, fileBuffer: ArrayBuffer, mimeType: string): Promise<GeminiAmountResult> {
+  const { text, model } = await callOpenRouterWithFile(env, AMOUNT_PROMPT, fileBuffer, mimeType);
+
+  const parsed = parseGeminiJson(text);
+  if (!parsed) {
+    throw new Error('OpenRouter amount response was not valid JSON');
+  }
+
+  return {
+    ...parsed,
+    model: `openrouter:${model}`,
+  };
+}
+
 async function extractAmountWithMiniMax(env: Env, fileBuffer: ArrayBuffer, mimeType: string): Promise<GeminiAmountResult> {
   const text = await callMiniMaxVlm(env, AMOUNT_PROMPT, fileBuffer, mimeType);
 
@@ -1062,6 +1136,7 @@ async function extractReceiptAmount(env: Env, fileBuffer: ArrayBuffer, mimeType:
     minimax: () => extractAmountWithMiniMax(env, fileBuffer, mimeType),
     anthropic: () => extractAmountWithClaude(env, fileBuffer, mimeType),
     gemini: () => extractAmountWithGemini(env, fileBuffer, mimeType),
+    openrouter: () => extractAmountWithOpenRouter(env, fileBuffer, mimeType),
   });
 }
 
@@ -1176,19 +1251,32 @@ async function detectGstWithClaude(env: Env, fileBuffer: ArrayBuffer, mimeType: 
   return { ...parsed, source: 'anthropic' };
 }
 
+async function detectGstWithOpenRouter(env: Env, fileBuffer: ArrayBuffer, mimeType: string): Promise<GstDetectionResult> {
+  const { text } = await callOpenRouterWithFile(env, GST_PROMPT, fileBuffer, mimeType);
+
+  const parsed = parseGstJson(text);
+  if (!parsed) {
+    throw new Error('OpenRouter GST response was not valid JSON');
+  }
+
+  return { ...parsed, source: 'openrouter' };
+}
+
 // Fallback order after the preferred provider. MiniMax is covered by the
 // coding-plan subscription, so it goes first when it can read the file.
-const VISION_FALLBACK_ORDER: ai.AiProvider[] = ['minimax', 'anthropic', 'gemini'];
+const VISION_FALLBACK_ORDER: ai.AiProvider[] = ['minimax', 'anthropic', 'openrouter', 'gemini'];
 
 function visionKey(env: Env, provider: ai.AiProvider): string | undefined {
   if (provider === 'minimax') return env.MINIMAX_API_KEY;
   if (provider === 'anthropic') return env.ANTHROPIC_API_KEY;
+  if (provider === 'openrouter') return env.OPENROUTER_API_KEY;
   return env.GEMINI_API_KEY;
 }
 
 function visionSupports(provider: ai.AiProvider, mimeType: string): boolean {
   if (provider === 'minimax') return MINIMAX_IMAGE_MIMES.includes(mimeType);
   if (provider === 'anthropic') return ai.claudeSupports(mimeType);
+  if (provider === 'openrouter') return OPENROUTER_IMAGE_MIMES.includes(mimeType) || mimeType === 'application/pdf';
   return true; // Gemini reads images, PDFs and HEIC
 }
 
@@ -1229,6 +1317,7 @@ async function detectReceiptGst(env: Env, fileBuffer: ArrayBuffer, mimeType: str
     minimax: () => detectGstWithMiniMax(env, fileBuffer, mimeType),
     anthropic: () => detectGstWithClaude(env, fileBuffer, mimeType),
     gemini: () => detectGstWithGemini(env, fileBuffer, mimeType),
+    openrouter: () => detectGstWithOpenRouter(env, fileBuffer, mimeType),
   });
 }
 
