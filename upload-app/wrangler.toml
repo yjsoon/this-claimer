@@ -14,9 +14,15 @@ preview_urls = false
 # Run requests near Singapore. Without this, Cloudflare sometimes serves them
 # from Hong Kong, where Google, Anthropic and OpenRouter's Claude and Gemini
 # models refuse API calls ("User location is not supported"). Placement covers
-# fetch() requests only, not the Gmail import cron.
+# fetch() requests only; the Gmail cron reads receipts through SELF below.
 [placement]
 region = "gcp:asia-southeast1"
+
+# This Worker bound to itself. The Gmail cron reads new receipts through it so
+# the reading runs in a placed fetch() near Singapore.
+[[services]]
+binding = "SELF"
+service = "receipt-upload"
 
 # Custom domain
 routes = [

@@ -126,6 +126,9 @@ interface Env {
   CLAUDE_MODEL?: string;
   VISION_PROVIDER?: string;
   APP_SETTINGS?: KVNamespace;
+  // This Worker itself, so the Gmail cron can read receipts in a placed
+  // fetch() (see tagNearSingapore).
+  SELF?: Fetcher;
   CORS_ORIGIN?: string; // Optional: lock CORS to specific origin
   // Cloudflare Access (see worker/access.ts). When both are set, every request
   // must carry a valid Access JWT for this application.
@@ -2147,9 +2150,31 @@ function gmailImporter(env: Env, ctx: ExecutionContext, by: Actor): gmail.Import
     await recordChange(env, key, 'upload', by, {
       originalName: file.filename, source: 'gmail', gmailAccount: file.account, gmailSubject: subject || undefined,
     });
-    ctx.waitUntil(tagReceiptAmount(env, key));
+    ctx.waitUntil(tagNearSingapore(env, key));
     return { key };
   };
+}
+
+// The Gmail cron runs wherever Cloudflare starts it, and [placement] in
+// wrangler.toml does not cover scheduled handlers, so a cron run in Hong Kong
+// gets "location not supported" from the AI providers. Calling this Worker's
+// own tag-amount route through the SELF service binding runs the reading in a
+// placed fetch() near Singapore. If that call is refused (for example by a
+// Cloudflare Access gate) or fails to connect, the receipt is read here.
+async function tagNearSingapore(env: Env, key: string): Promise<void> {
+  if (env.SELF) {
+    try {
+      const response = await env.SELF.fetch(
+        `https://self.internal/receipt/${encodeURIComponent(key)}/tag-amount`,
+        { method: 'POST', headers: { 'X-Auth-Token': env.AUTH_PASSWORD } }
+      );
+      console.log(`gmail tag ${key}: ${response.status} via ${response.headers.get('cf-placement') || 'unplaced'}`);
+      if (![401, 403, 429].includes(response.status)) return;
+    } catch (error) {
+      console.warn(`gmail tag ${key}: self call failed, reading locally: ${cleanError(error)}`);
+    }
+  }
+  await tagReceiptAmount(env, key);
 }
 
 function optionalText(value: unknown, max = 120): string | undefined {
