@@ -53,8 +53,9 @@ binding = "APP_SETTINGS"
 id = "2435b070b98e4ac89312e6d784d66af0"
 
 # Receipt change history: who linked, unlinked, edited, billed or deleted a
-# receipt, and when (see worker/history.ts). Tables live in migrations/; the
-# deploy workflow applies new ones before deploying.
+# receipt, and when (see worker/history.ts). Tables live in migrations/. The
+# deploy token has no D1 access, so apply a new migration by hand before
+# deploying: npx wrangler d1 migrations apply HISTORY --remote
 [[d1_databases]]
 binding = "HISTORY"
 database_name = "receipt-history"
