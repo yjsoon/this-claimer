@@ -167,6 +167,7 @@ interface YnabTransaction {
   claimed_on?: string | null;
   category_name?: string | null;
   cleared?: string | null;
+  needs_confirmation?: boolean;
   transfer_transaction_id: string | null;
   parent_transaction_id?: string | null;
   subtransactions?: YnabSubtransaction[];
@@ -191,6 +192,9 @@ interface YnabTodo {
   categoryName?: string;
   // The charge's bank status: uncleared, cleared or reconciled.
   cleared?: string;
+  // HowMuch's "to confirm" flag: the amount is an estimate, such as one
+  // converted from a foreign currency, still to be checked against the bank.
+  needsConfirmation?: boolean;
   source: 'transaction' | 'subtransaction';
   parentTransactionId?: string;
   sourceUrl?: string;
@@ -479,6 +483,7 @@ function toYnabTodoFromTransaction(transaction: YnabTransaction, backend: Claims
     accountName: transaction.account_name || 'Unknown account',
     categoryName: transaction.category_name || undefined,
     cleared: transaction.cleared || undefined,
+    needsConfirmation: transaction.needs_confirmation,
     source: 'transaction',
   };
 }
@@ -496,6 +501,7 @@ function toYnabTodoFromSubtransaction(parent: YnabTransaction, subtransaction: Y
     accountName: parent.account_name || 'Unknown account',
     categoryName: subtransaction.category_name || parent.category_name || undefined,
     cleared: parent.cleared || undefined,
+    needsConfirmation: parent.needs_confirmation,
     source: 'subtransaction',
     parentTransactionId: parent.id,
   };

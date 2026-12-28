@@ -40,6 +40,7 @@ interface Claim {
   description: string;
   accountName?: string;
   cleared?: string;
+  needsConfirmation?: boolean;
   sourceUrl?: string;
   linkedReceipts?: Receipt[];
 }
@@ -268,11 +269,12 @@ async function main() {
       note: `same charge as ${claimLabel(b)}`,
     })),
     'Receipt and claim disagree': report.linkedClaims.flatMap(checkLinkedClaim),
-    // A reconciled charge already carries the bank's posted SGD amount, so a
-    // leftover estimate note on it needs no action.
+    // HowMuch's "to confirm" flag when sent; otherwise an estimate note on a
+    // charge the bank hasn't reconciled (a reconciled one has the posted amount).
     'Amounts still estimated from a foreign currency': allClaims
-      .filter((claim) => claim.cleared !== 'reconciled'
-        && /TODO adjust|SGD est\.|\best\.? from\b/i.test(claim.description))
+      .filter((claim) => typeof claim.needsConfirmation === 'boolean'
+        ? claim.needsConfirmation
+        : claim.cleared !== 'reconciled' && /TODO adjust|SGD est\.|\best\.? from\b/i.test(claim.description))
       .map((claim) => ({ claim, note: 'replace the estimate with the posted SGD amount' })),
     'Receipts not linked to any open claim': report.unlinkedReceipts.map((receipt) => ({
       receipt,

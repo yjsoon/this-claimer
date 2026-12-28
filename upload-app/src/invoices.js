@@ -597,13 +597,15 @@ function applySavedInvoiceEdits(lines) {
   });
 }
 
-// Same rule as scripts/check-claims.ts: an estimate note on the claim memo
-// still needs the posted SGD amount, unless the bank has reconciled the
-// charge. A receipt-only foreign line carries our own FX approximation.
+// Same rule as scripts/check-claims.ts: HowMuch's "to confirm" flag when the
+// backend sends it; otherwise an estimate note on the memo of a charge the
+// bank hasn't reconciled. A receipt-only foreign line carries our own FX
+// approximation.
 const FX_ESTIMATE_NOTE_RE = /TODO adjust|SGD est\.|\best\.? from\b/i;
 
 function isFxEstimate(claim, currency) {
   if (!claim) return currency !== 'SGD';
+  if (typeof claim.needsConfirmation === 'boolean') return claim.needsConfirmation;
   return claim.cleared !== 'reconciled' && FX_ESTIMATE_NOTE_RE.test(claim.description || '');
 }
 

@@ -78,7 +78,7 @@ async function main() {
       });
       response.writeHead(200, { 'Content-Type': 'application/json' });
       response.end(JSON.stringify({ data: { transactions: [
-        row('field', 'Dinner', { claim_status: 'to_claim' }),
+        row('field', 'Dinner', { claim_status: 'to_claim', needs_confirmation: true }),
         row('empty', null, { claim_status: 'to_claim' }),
         row('legacy', 'TODO: Taxi'),
         row('confirm-legacy', 'TOCHECK TODO: Hotel', { claim_status: null }),
@@ -264,6 +264,8 @@ async function main() {
     assert.deepEqual(todos.todos.map(todo => todo.id).sort(),
       ['confirm-legacy', 'empty', 'field', 'field-split', 'legacy', 'phone-line', 'split-in', 'transfer-out']);
     assert.equal(todos.todos.find(todo => todo.id === 'field').description, 'Dinner');
+    assert.equal(todos.todos.find(todo => todo.id === 'field').needsConfirmation, true,
+      'HowMuch\'s to-confirm flag must reach the claim so FX estimates are flagged');
     assert.equal(todos.todos.find(todo => todo.id === 'empty').description, 'Claim');
     assert.equal(todos.todos.find(todo => todo.id === 'confirm-legacy').description, 'Hotel');
     requests.length = 0;
