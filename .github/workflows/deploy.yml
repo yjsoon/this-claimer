@@ -47,6 +47,7 @@ jobs:
         run: |
           npm run smoke:worker-claims
           npm run test:xero
+          npm run test:account-guess
           npm run test:pending-tags
           npm run test:metadata-race
 

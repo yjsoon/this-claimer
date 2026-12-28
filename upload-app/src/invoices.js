@@ -15,6 +15,7 @@ import {
   getReceiptDisplayName,
   getComparableReceiptAmounts,
 } from './lib/match.js';
+import { accountExamples, buildAccountModel, guessAccountCode, lineGuessText } from './lib/account-guess.js';
 import { openPreview, closePreview } from './lib/preview.js?v=20261228-fx-estimate';
 import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261228-fx-estimate';
 
@@ -62,6 +63,7 @@ let invoicePushInFlight = false;
 let xeroConnected = false;
 let xeroAccounts = null;
 let xeroTaxTypes = null;
+let xeroBillLines = null;
 let activeInvoiceEditCell = null;
 let invoiceRenderGeneration = 0;
 let pdfLibModule = null;
@@ -84,14 +86,11 @@ const FALLBACK_ACCOUNTS = [
   { code: '451', name: 'Local Public Transport (incl Taxi)' },
   { code: '452', name: 'Overseas Transport' },
   { code: '467', name: 'Telephone & Internet' },
-];
-// Best-effort default account from the payee/description. Always editable.
-const ACCOUNT_HINTS = [
-  { code: '451', re: /\b(grab|gojek|gocar|taxi|cab|comfort|cdg|ez-?link|simplygo|mrt|\bbus\b|transport|\bride\b|fare|tada|ryde)\b/i },
-  { code: '464', re: /\b(hardware|cable|adapter|charger|keyboard|mouse|monitor|\bcase\b|ipad|laptop|ssd|usb|dongle|battery|webcam)\b/i },
-  { code: '460', re: /\b(book|books|magazine|journal|ebook)\b/i },
-  { code: '467', re: /\b(phone|mobile|telco|singtel|starhub|\bm1\b|internet|broadband|data plan|\bsim\b)\b/i },
-  { code: '463', re: /\b(subscription|software|saas|\bapp\b|\bai\b|\bapi\b|github|openai|chatgpt|claude|anthropic|lovable|figma|notion|adobe|cloud|domain|hosting)\b/i },
+  { code: '420', name: 'Entertainment' },
+  { code: '412', name: 'Licensing, Legal, Consulting & Accounting' },
+  { code: '465', name: 'Web Hosting' },
+  { code: '456', name: 'Printing' },
+  { code: '400', name: 'Advertising, Marketing (excluding commissions/discounts)' },
 ];
 const INVOICE_EMPTY_TEXT = 'No ready-to-claim items. Mark receipts ready or link them to claims first.';
 const INVOICE_CLAIMS_UNAVAILABLE_TEXT = 'Claims unavailable. Refresh claims before creating Xero bills.';
@@ -111,14 +110,6 @@ function invoiceTaxTypes() {
     if (ALLOWED_TAX_TYPES.includes(tax.taxType)) merged.set(tax.taxType, tax);
   });
   return ALLOWED_TAX_TYPES.map((taxType) => merged.get(taxType)).filter(Boolean);
-}
-
-function guessAccountCode(text) {
-  const hay = (text || '').toLowerCase();
-  for (const hint of ACCOUNT_HINTS) {
-    if (hint.re.test(hay)) return hint.code;
-  }
-  return '463';
 }
 
 // Input tax code: GST shown -> standard-rated; USD with no GST -> out of scope;
@@ -621,6 +612,7 @@ function buildInvoiceLines() {
   }
 
   const claimsById = new Map(claimsData.map((claim) => [claim.id, claim]));
+  const accountModel = buildAccountModel(accountExamples(receiptsData, xeroBillLines || []));
   const lines = [];
 
   receiptsData.forEach((receipt) => {
@@ -672,7 +664,11 @@ function buildInvoiceLines() {
         currency,
         fxEstimate: isFxEstimate(claim, currency),
         amount: Number.isFinite(amount) ? Number(amount) : 0,
-        accountCode: guessAccountCode(`${payee} ${description}`),
+        accountCode: guessAccountCode(
+          lineGuessText({ vendor: receipt.taggedVendor, payee, description, purpose: receipt.taggedPurpose }),
+          accountModel,
+          currency,
+        ),
         gstShown: receipt.taggedGstShown === true,
         taxType: deriveTaxType({
           gstShown: receipt.taggedGstShown === true,
@@ -1098,7 +1094,12 @@ function attachAccountEditCell(cell, line, accounts) {
     closeActiveInvoiceEdit({ commit: true });
     activeInvoiceEditCell = cell;
     cell.classList.add('is-editing');
-    const options = accounts
+    // A default from history may not be in a short account list; listing it
+    // keeps an untouched dropdown from silently switching to the first option.
+    const listed = accounts.some((a) => a.code === line.accountCode) || !line.accountCode
+      ? accounts
+      : [{ code: line.accountCode, name: '' }, ...accounts];
+    const options = listed
       .map((a) => `<option value="${escapeHtml(a.code)}" ${a.code === line.accountCode ? 'selected' : ''}>${escapeHtml(accountLabel(a.code, accounts))}</option>`)
       .join('');
     cell.innerHTML = `<select class="inv-edit-select">${options}</select>`;
@@ -2407,6 +2408,7 @@ export async function loadXeroStatus() {
     if (xeroConnected) {
       renderXeroStatus(`Connected to <strong>${escapeHtml(data.tenantName || 'Xero')}</strong><button type="button" class="link-button xero-disconnect-btn">disconnect</button>`);
       loadXeroMeta();
+      loadXeroBillLines();
     } else {
       renderXeroStatus('Not connected to Xero. <button type="button" class="btn-primary btn-connect xero-connect-btn">Connect Xero</button>');
     }
@@ -2432,6 +2434,26 @@ async function loadXeroMeta() {
   } catch (_err) {
     /* keep fallback accounts */
   }
+}
+
+// Past claim bills teach the default accounts. Read once per page load: new
+// bills only hold lines that have left the editor.
+async function loadXeroBillLines() {
+  if (xeroBillLines) return;
+  try {
+    const res = await fetch(`${API_BASE}/xero/bill-lines`, { headers: authHeaders() });
+    if (!res.ok) return;
+    const data = await res.json();
+    if (!Array.isArray(data.lines) || xeroBillLines) return;
+    xeroBillLines = data.lines;
+  } catch (_err) {
+    return; // hand-picked accounts on receipts still teach the defaults
+  }
+  // A load in progress rebuilds the lines itself when it finishes.
+  if (invoicesLoading || invoiceLoadingRequests || !receiptsData.length) return;
+  commitActiveInvoiceEdit();
+  buildInvoiceLines();
+  if (invoicesActive) renderInvoiceEditor();
 }
 
 async function connectXero() {

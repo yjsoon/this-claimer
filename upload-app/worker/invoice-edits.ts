@@ -5,7 +5,7 @@ export const INVOICE_EDITS_PREFIX = '__invoice_edits/';
 export interface InvoiceEdits {
   revision: string | null;
   lines: Record<string, Record<string, unknown>>;
-  xero?: Record<string, { pushKey: string; pushOwner?: string; reservedAt?: number; invoiceID?: string; invoiceNumber?: string; claimedAt?: string }>;
+  xero?: Record<string, { pushKey: string; pushOwner?: string; reservedAt?: number; invoiceID?: string; invoiceNumber?: string; claimedAt?: string; accountCode?: string }>;
 }
 
 export class InvoiceXeroConflict extends Error {}
@@ -118,6 +118,8 @@ export async function updateInvoiceXero(
   result?: { invoiceID: string; invoiceNumber?: string; claimedAt?: string },
   revision?: string | null,
   owner?: string,
+  // Account each line went out with, which teaches the editor's defaults.
+  accounts: Record<string, string> = {},
 ): Promise<string[]> {
   const storageKey = INVOICE_EDITS_PREFIX + key;
   for (let attempt = 0; attempt < 4; attempt++) {
@@ -126,7 +128,7 @@ export async function updateInvoiceXero(
     assertInvoiceXero(current, lineIds, pushKey, result, revision);
     const states = { ...current.xero };
     for (const id of lineIds) states[id] = { reservedAt: Date.now(), ...states[id], pushKey,
-      ...(owner ? { pushOwner: owner } : {}), ...result };
+      ...(owner ? { pushOwner: owner } : {}), ...result, ...(accounts[id] ? { accountCode: accounts[id] } : {}) };
     if (owner) await ownedXeroLock(bucket, pushKey, owner);
     const written = await bucket.put(storageKey, JSON.stringify({
       ...current, revision: crypto.randomUUID(), xero: states,

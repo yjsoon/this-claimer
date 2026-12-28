@@ -70,6 +70,14 @@ global.fetch = async (url, init) => {
       attachmentCalls.push(url);
       return new Response('', { status: failAttachment ? 500 : 200 });
     }
+    if (!init?.method || init.method === 'GET') {
+      const query = new URL(url).searchParams;
+      assert.equal(query.get('where'), 'Type=="ACCPAY" AND Contact.Name=="Soon Yin Jie"');
+      const page = Number(query.get('page'));
+      const count = page === 1 ? 100 : page === 2 ? 1 : 0;
+      return Response.json({ Invoices: Array.from({ length: count }, (_, i) => ({ InvoiceID: `old-${page}-${i}`, DateString: '2026-05-01T00:00:00',
+        LineItems: [{ Description: `Line ${page}-${i}`, AccountCode: '420' }, { Description: '', AccountCode: '463' }] })) });
+    }
     assert.ok(url.endsWith('/Invoices?summarizeErrors=false'), `unexpected Xero URL ${url}`);
     const body = JSON.parse(init.body);
     calls.push(body);
@@ -110,6 +118,12 @@ const pdf = { name: 'receipts.pdf', mime: 'application/pdf', base64: Buffer.from
 const push = (lines, reference = 'Selected', extra = {}) => api('/xero/invoices/push', { bucket: 'gst', backend: 'howmuch', reference, lineItems: lines, receiptPdf: pdf, ...extra });
 const edits = () => api('/receipt/shared.pdf/invoice-edits', undefined, 'GET');
 async function main() {
+  // Past bill lines page through Xero and skip lines with no description.
+  const history = await api('/xero/bill-lines', undefined, 'GET');
+  assert.equal(history.status, 200);
+  assert.equal(history.data.lines.length, 101);
+  assert.deepEqual(history.data.lines[100], { invoiceID: 'old-2-0', date: '2026-05-01', description: 'Line 2-0', accountCode: '420' });
+
   await bucket.put('shared.pdf', '%PDF-1.4');
   assert.equal((await push([])).status, 400);
   assert.equal(calls.length, 0);
@@ -121,6 +135,7 @@ async function main() {
   assert.ok(attachmentCalls[0].includes(`/${first.data.invoiceID}/Attachments/receipts.pdf`));
   let state = (await edits()).data;
   assert.equal(state.xero['howmuch::one'].invoiceID, first.data.invoiceID);
+  assert.equal(state.xero['howmuch::one'].accountCode, '320', 'the pushed account is kept to teach defaults');
   assert.equal(state.xero['howmuch::two'], undefined, 'unchecked sibling has no pushed state');
   assert.equal((await push([line('one', 10.90)])).data.invoiceID, first.data.invoiceID);
   assert.equal(calls.length, 1, 'a known bill is reused without relying on Xero idempotency cache lifetime');

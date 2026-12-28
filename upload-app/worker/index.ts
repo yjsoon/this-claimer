@@ -18,6 +18,8 @@ const assetManifest = JSON.parse(manifestJSON);
 
 // Upload constraints
 const MAX_FILE_SIZE = 10 * 1024 * 1024; // 10MB
+// Xero contact every claim bill is raised against.
+const CLAIM_BILL_CONTACT = 'Soon Yin Jie';
 const ALLOWED_EXTENSIONS = ['.jpg', '.jpeg', '.png', '.gif', '.webp', '.heic', '.heif', '.pdf'];
 const ALLOWED_MIME_EXTENSIONS: Record<string, string> = {
   'image/jpeg': '.jpg',
@@ -3095,6 +3097,23 @@ export default {
         }
       }
 
+      // GET /xero/bill-lines - line accounts on past claim bills, which the
+      // editor learns its default accounts from.
+      if (path === '/xero/bill-lines' && request.method === 'GET') {
+        try {
+          const lines = await xero.getBillLines(env, CLAIM_BILL_CONTACT);
+          return new Response(JSON.stringify({ lines }), {
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        } catch (err) {
+          const message = err instanceof Error ? err.message : 'Failed to load Xero bill history';
+          return new Response(JSON.stringify({ error: message }), {
+            status: 502,
+            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
+          });
+        }
+      }
+
       // POST /xero/invoices/mark-claimed - after the draft bill and receipts
       // have been reviewed, tag receipts as invoiced and flip linked claim TODOs.
       if (path === '/xero/invoices/mark-claimed' && request.method === 'POST') {
@@ -3265,7 +3284,7 @@ export default {
           const bill = remembered?.invoiceID ? {
             invoiceID: remembered.invoiceID, invoiceNumber: remembered.invoiceNumber || '', url: '',
           } : await xero.createBill(env, {
-            contactName: 'Soon Yin Jie',
+            contactName: CLAIM_BILL_CONTACT,
             date: today,
             dueDate,
             reference: body.reference || bucketLabel,
@@ -3284,8 +3303,9 @@ export default {
           const ownershipWarnings: string[] = [];
           for (const key of receiptKeys) {
             try {
-              await updateInvoiceXero(env.RECEIPTS, key,
-                lineItems.filter(line => line.receiptKey === key).map(line => xeroLineId(line, backend)), idem, bill);
+              const keyLines = lineItems.filter(line => line.receiptKey === key);
+              await updateInvoiceXero(env.RECEIPTS, key, keyLines.map(line => xeroLineId(line, backend)), idem, bill,
+                undefined, undefined, Object.fromEntries(keyLines.map(line => [xeroLineId(line, backend), line.accountCode])));
             } catch {
               ownershipWarnings.push('Draft ownership is saved in the push record; refresh to recover receipt line state.');
             }
