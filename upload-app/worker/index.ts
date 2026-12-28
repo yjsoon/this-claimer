@@ -8,6 +8,7 @@ import { verifyAccess, safeEqual } from './access';
 import { PDFDocument } from 'pdf-lib';
 import { INVOICE_EDITS_PREFIX, listInvoiceEditKeys, readInvoiceEdits, invoiceEditsResponse, assertInvoiceXero, lockInvoiceXeroPush, releaseInvoiceXero, rememberInvoiceXeroBill, updateInvoiceXero, InvoiceXeroConflict, type InvoiceEdits } from './invoice-edits';
 import { OAUTH_PREFIX, beginOAuth, consumeOAuth } from './oauth-state';
+import { AI_READER, metadataChanges, readHistory, recordChange, requestActor, type Actor } from './history';
 
 function isInternalKey(key: string): boolean {
   return key.startsWith(INVOICE_EDITS_PREFIX) || key.startsWith(OAUTH_PREFIX);
@@ -148,6 +149,8 @@ interface Env {
   GMAIL_INITIAL_LOOKBACK_DAYS?: string;
   CF_ACCOUNT_ID?: string;
   CF_BROWSER_RENDERING_TOKEN?: string;
+  // Receipt change history (see worker/history.ts and migrations/).
+  HISTORY: D1Database;
 }
 
 interface YnabTransaction {
@@ -912,7 +915,10 @@ async function patchReceiptMetadata(
   env: Env,
   key: string,
   metadataPatch: Record<string, string | undefined>,
-  expectedClaimsBackend?: ClaimsBackend
+  expectedClaimsBackend?: ClaimsBackend,
+  // What to record in the history. The AI tagging callers pass nothing, so
+  // their amount, date and GST findings are recorded as the AI reader's.
+  change: { action: string; by: Actor } = { action: 'ai-read', by: AI_READER }
 ): Promise<boolean> {
   for (let attempt = 0; attempt < 3; attempt++) {
     const existing = await env.RECEIPTS.get(key);
@@ -940,7 +946,11 @@ async function patchReceiptMetadata(
       httpMetadata: existing.httpMetadata,
       customMetadata: mergedMetadata,
     });
-    if (updated) return true;
+    if (updated) {
+      const changes = metadataChanges(existing.customMetadata || {}, mergedMetadata);
+      if (Object.keys(changes).length) await recordChange(env, key, change.action, change.by, { changes });
+      return true;
+    }
   }
 
   throw new Error(`Receipt metadata changed concurrently: ${key}`);
@@ -1588,7 +1598,7 @@ function getCorsHeaders(request: Request, env: Env): Record<string, string> {
   return {
     'Access-Control-Allow-Origin': effectiveOrigin,
     'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'Content-Type, X-Auth-Token',
+    'Access-Control-Allow-Headers': 'Content-Type, X-Auth-Token, X-Actor',
     Vary: 'Origin', // Prevent caches from serving wrong CORS headers
   };
 }
@@ -2112,7 +2122,7 @@ async function markYnabClaimed(
 
 // Stores one file found by the Gmail scan the same way POST /upload does, and
 // queues amount/GST tagging for it.
-function gmailImporter(env: Env, ctx: ExecutionContext): gmail.ImportFile {
+function gmailImporter(env: Env, ctx: ExecutionContext, by: Actor): gmail.ImportFile {
   return async (file) => {
     if (file.bytes.byteLength > MAX_FILE_SIZE) return { error: 'file too large' };
     const mimeType = normaliseMimeType(file.mimeType);
@@ -2133,6 +2143,9 @@ function gmailImporter(env: Env, ctx: ExecutionContext): gmail.ImportFile {
         // R2 caps custom metadata at 2 KB in total, so keep this short.
         ...(subject ? { gmailSubject: subject } : {}),
       },
+    });
+    await recordChange(env, key, 'upload', by, {
+      originalName: file.filename, source: 'gmail', gmailAccount: file.account, gmailSubject: subject || undefined,
     });
     ctx.waitUntil(tagReceiptAmount(env, key));
     return { key };
@@ -2197,7 +2210,7 @@ function jsonResponse(body: unknown, corsHeaders: Record<string, string>, status
 
 export default {
   async scheduled(_controller: ScheduledController, env: Env, ctx: ExecutionContext): Promise<void> {
-    const result = await gmail.scanAll(env, gmailImporter(env, ctx));
+    const result = await gmail.scanAll(env, gmailImporter(env, ctx, { actor: 'Gmail scan', client: 'scheduled' }));
     for (const account of result.accounts) {
       console.log(
         `gmail scan ${account.email}: ${account.imported.length} imported, ${account.checked} checked` +
@@ -2224,6 +2237,8 @@ export default {
       });
     }
 
+    const by = requestActor(request, access.enforced && access.ok ? access.identity : undefined);
+
     // Block cross-origin requests from disallowed origins
     const origin = request.headers.get('Origin');
     if (origin && corsHeaders['Access-Control-Allow-Origin'] === '') {
@@ -2242,7 +2257,7 @@ export default {
     // which require a server-issued, atomically consumed OAuth transaction.
     // (/xero/connect is a header-authed POST so the auth token never lands in a URL.)
     const isApiRoute =
-      ['/upload', '/list', '/receipt/', '/ynab/', '/amount-tags/', '/gst-tags/', '/agent/', '/ai/'].some(
+      ['/upload', '/list', '/receipt/', '/ynab/', '/amount-tags/', '/gst-tags/', '/agent/', '/ai/', '/history'].some(
         (route) => path === route || path.startsWith(route)
       ) ||
       (path.startsWith('/xero/') && path !== '/xero/callback') ||
@@ -2275,10 +2290,33 @@ export default {
       if (path.startsWith('/receipt/') && isInternalKey(decodeURIComponent(path.slice('/receipt/'.length)))) {
         return Response.json({ error: 'Receipt not found' }, { status: 404, headers: corsHeaders });
       }
+      // GET /receipt/:key/history - one receipt's changes, newest first. Kept
+      // after the receipt is deleted, so this does not 404 for a gone receipt.
+      if (path.startsWith('/receipt/') && path.endsWith('/history') && request.method === 'GET') {
+        const key = decodeURIComponent(path.slice('/receipt/'.length, -'/history'.length));
+        const entries = await readHistory(env, { receiptKey: key, limit: 500 });
+        return jsonResponse({ key, entries }, corsHeaders);
+      }
+      // GET /history?since=ISO&action=unlink,delete&limit=100 - recent changes
+      // across all receipts, newest first.
+      if (path === '/history' && request.method === 'GET') {
+        const since = url.searchParams.get('since') || undefined;
+        if (since && Number.isNaN(Date.parse(since))) {
+          return jsonResponse({ error: 'since must be an ISO date or time' }, corsHeaders, 400);
+        }
+        const actions = (url.searchParams.get('action') || '').split(',').map((a) => a.trim()).filter(Boolean);
+        const entries = await readHistory(env, {
+          since: since && new Date(since).toISOString(),
+          actions,
+          limit: Number(url.searchParams.get('limit')) || 100,
+        });
+        return jsonResponse({ entries }, corsHeaders);
+      }
       if (path.startsWith('/receipt/') && path.endsWith('/invoice-edits')
         && ['GET', 'PATCH'].includes(request.method)) {
         const key = decodeURIComponent(path.slice('/receipt/'.length, -'/invoice-edits'.length));
-        const response = await invoiceEditsResponse(request, env.RECEIPTS, key);
+        const response = await invoiceEditsResponse(request, env.RECEIPTS, key,
+          (details) => recordChange(env, key, 'invoice-edit', by, details));
         return new Response(response.body, {
           status: response.status,
           headers: { ...corsHeaders, 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
@@ -2342,6 +2380,8 @@ export default {
             uploadedAt: new Date().toISOString(),
           },
         });
+
+        await recordChange(env, key, 'upload', by, { originalName: file.name, size: file.size });
 
         // Tag amount in background for newly uploaded receipts.
         ctx.waitUntil(tagReceiptAmount(env, key));
@@ -2467,7 +2507,7 @@ export default {
           xeroPendingInvoiceNumber: undefined,
           xeroPendingAt: undefined,
           xeroPendingClaimsBackend: undefined,
-        });
+        }, undefined, { action: 'xero-draft-cleared', by });
         if (!updated) {
           return new Response(JSON.stringify({ error: 'Receipt not found' }), {
             status: 404,
@@ -2508,7 +2548,7 @@ export default {
         const updated = await patchReceiptMetadata(env, key, {
           receiptDate: manualDate || fallbackDate,
           receiptDateSource: manualDate ? 'manual' : fallbackSource,
-        });
+        }, undefined, { action: 'date-edit', by });
         if (!updated) {
           return new Response(JSON.stringify({ error: 'Receipt not found' }), {
             status: 404,
@@ -2551,7 +2591,11 @@ export default {
       // DELETE /receipt/:key - Delete a receipt
       if (path.startsWith('/receipt/') && request.method === 'DELETE' && !path.endsWith('/link')) {
         const key = decodeURIComponent(path.replace('/receipt/', ''));
+        const head = await env.RECEIPTS.head(key);
         await env.RECEIPTS.delete(key);
+        // Keep what the receipt was (name, links, bill, amounts) so the
+        // history still explains it after the file is gone.
+        if (head) await recordChange(env, key, 'delete', by, { metadata: head.customMetadata || {} });
 
         return new Response(JSON.stringify({ success: true, deleted: key }), {
           headers: { ...corsHeaders, 'Content-Type': 'application/json' },
@@ -2623,7 +2667,7 @@ export default {
             typeof primaryClaim.amount === 'number' ? String(primaryClaim.amount) : undefined,
           linkedClaimDate: primaryClaim.date,
           linkedClaimsBackend: backend,
-        }, expectedClaimsBackend);
+        }, expectedClaimsBackend, { action: 'link', by });
         if (!updated) {
           return new Response(JSON.stringify({ error: 'Receipt not found' }), {
             status: 404,
@@ -2650,7 +2694,7 @@ export default {
           linkedClaimAmount: undefined,
           linkedClaimDate: undefined,
           linkedClaimsBackend: undefined,
-        }, backend);
+        }, backend, { action: 'unlink', by });
         if (!updated) {
           return new Response(JSON.stringify({ error: 'Receipt not found' }), {
             status: 404,
@@ -2913,7 +2957,7 @@ export default {
       // the same on a schedule)
       if (path === '/gmail/scan' && request.method === 'POST') {
         const only = url.searchParams.get('email')?.toLowerCase() || undefined;
-        return jsonResponse(await gmail.scanAll(env, gmailImporter(env, ctx), only), corsHeaders);
+        return jsonResponse(await gmail.scanAll(env, gmailImporter(env, ctx, { ...by, client: `Gmail scan now (${by.client})` }), only), corsHeaders);
       }
 
       // --- Xero integration ---------------------------------------------
@@ -3080,6 +3124,11 @@ export default {
                 });
               }
               taggedReceipts.push({ key, status: 'tagged' });
+              const lines = lineItems.filter(item => item.receiptKey === key);
+              await recordChange(env, key, 'marked-claimed', by, {
+                invoiceID, claimedDate, backend,
+                claims: lines.map(line => ({ id: line.ynabClaimId, description: line.claimDescription, amount: line.amount })),
+              });
             } catch (err) {
               taggedReceipts.push({ key, status: `failed: ${cleanError(err)}` });
             }
@@ -3245,7 +3294,7 @@ export default {
                 xeroPendingInvoiceNumber: bill.invoiceNumber,
                 xeroPendingAt: pendingAt,
                 xeroPendingClaimsBackend: backend,
-              });
+              }, undefined, { action: 'xero-draft', by });
             } catch (err) {
               pendingReceiptFailures.push(`${key}: ${cleanError(err)}`);
             }

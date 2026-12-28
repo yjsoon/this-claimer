@@ -265,6 +265,8 @@ async function fetchJson<T>(url: string, password: string, init?: RequestInit): 
     headers: {
       ...accessHeaders(),
       'X-Auth-Token': password,
+      // Names this script in the receipt history.
+      'X-Actor': 'link-matches script',
       ...(init?.headers || {}),
     },
   });

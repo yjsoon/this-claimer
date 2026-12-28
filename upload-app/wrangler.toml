@@ -46,12 +46,27 @@ id = "2435b070b98e4ac89312e6d784d66af0"
 binding = "APP_SETTINGS"
 id = "2435b070b98e4ac89312e6d784d66af0"
 
+# Receipt change history: who linked, unlinked, edited, billed or deleted a
+# receipt, and when (see worker/history.ts). Tables live in migrations/; the
+# deploy workflow applies new ones before deploying.
+[[d1_databases]]
+binding = "HISTORY"
+database_name = "receipt-history"
+database_id = "0e76c861-b7af-4cb0-b413-827fe2225ba7"
+migrations_dir = "migrations"
+
 # Wrong-password attempts allowed per client IP per minute. Going over locks
 # that IP out for five minutes (see recordAuthFailure in worker/index.ts). namespace_id is any account-unique number.
 [[ratelimits]]
 name = "AUTH_RATE_LIMITER"
 namespace_id = "4101"
 simple = { limit = 10, period = 60 }
+
+# Workers Logs: keeps console output and request logs (method, path, status,
+# errors) for a few days in the Cloudflare dashboard. The history above records
+# what changed; these show what failed, such as a history write.
+[observability]
+enabled = true
 
 # Scan linked Gmail accounts for new receipts every four hours. Does nothing
 # until GOOGLE_CLIENT_ID/GOOGLE_CLIENT_SECRET are set and an account is linked.

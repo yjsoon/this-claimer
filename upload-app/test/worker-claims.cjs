@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const http = require('node:http');
 const net = require('node:net');
-const { spawn } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -132,11 +132,16 @@ async function main() {
   const howMuchPort = await listen(howMuch);
   const workerPort = await unusedPort();
   const workerUrl = `http://127.0.0.1:${workerPort}`;
+  // Fresh local state each run, so a lockout left by the password-limit
+  // check below can't leak into the next run.
+  const persistTo = fs.mkdtempSync(path.join(os.tmpdir(), 'worker-claims-'));
+  const migrated = spawnSync(process.execPath, [
+    'node_modules/wrangler/bin/wrangler.js', 'd1', 'migrations', 'apply', 'HISTORY', '--local', '--persist-to', persistTo,
+  ], { cwd: `${__dirname}/..`, encoding: 'utf8', env: { ...process.env, CI: '1' } });
+  assert.equal(migrated.status, 0, migrated.stderr || migrated.stdout);
   const wrangler = spawn(process.execPath, [
     'node_modules/wrangler/bin/wrangler.js', 'dev', '--local', '--port', String(workerPort),
-    // Fresh local state each run, so a lockout left by the password-limit
-    // check below can't leak into the next run.
-    '--persist-to', fs.mkdtempSync(path.join(os.tmpdir(), 'worker-claims-')),
+    '--persist-to', persistTo,
     '--var', 'AUTH_PASSWORD:test-auth',
     '--var', 'HOWMUCH_PAT:test-pat',
     '--var', 'HOWMUCH_PLAN_ID:test-plan',
@@ -216,6 +221,39 @@ async function main() {
     assert.equal(bytes, '%PDF-1.4\ninvoice fixture');
     console.log('Invoice override API passed (CAS, concurrent writers, backend isolation, reset, listing, receipt preservation)');
 
+    // Every change to a receipt lands in its history with who made it, and
+    // the history outlives the receipt.
+    const ampHeaders = { ...headers, 'X-Actor': 'amp: link-matches' };
+    const receiptUrl = (key) => `${workerUrl}/receipt/${encodeURIComponent(key)}`;
+    assert.equal((await fetch(`${receiptUrl(unedited.key)}/link`, { method: 'PATCH', headers: ampHeaders,
+      body: JSON.stringify({ backend: 'howmuch', linkedClaims: [{ id: 'singtel-sep', description: 'Singtel Sep', amount: 45.5 }] }) })).status, 200);
+    assert.equal((await fetch(`${receiptUrl(unedited.key)}/receipt-date`, { method: 'PATCH',
+      headers: { ...headers, 'X-Actor': 'web app' }, body: JSON.stringify({ receiptDate: '2026-09-30' }) })).status, 200);
+    assert.equal((await fetch(`${receiptUrl(unedited.key)}/link?backend=howmuch`, { method: 'DELETE',
+      headers: { ...headers, 'X-Actor': 'web app' } })).status, 200);
+    assert.equal((await fetch(receiptUrl(unedited.key), { method: 'DELETE', headers: ampHeaders })).status, 200);
+    assert.equal((await fetch(`${receiptUrl(unedited.key)}/history`)).status, 401);
+    const gone = await fetch(`${receiptUrl(unedited.key)}/history`, { headers }).then(r => r.json());
+    assert.deepEqual(gone.entries.map(e => [e.action, e.client]), [
+      ['delete', 'amp: link-matches'], ['unlink', 'web app'], ['date-edit', 'web app'],
+      ['link', 'amp: link-matches'], ['upload', 'node'],
+    ]);
+    const [, unlink, dateEdit, link] = gone.entries;
+    assert.deepEqual(link.details.changes.linkedClaimIds, [null, '["singtel-sep"]']);
+    assert.deepEqual(unlink.details.changes.linkedClaimIds, ['["singtel-sep"]', null]);
+    assert.deepEqual(dateEdit.details.changes.receiptDate, [null, '2026-09-30']);
+    assert.equal(gone.entries[0].details.metadata.receiptDate, '2026-09-30', 'a delete keeps what the receipt was');
+    assert.equal(gone.entries[0].actor, 'password holder');
+    const edits = await fetch(`${receiptUrl(uploaded.key)}/history`, { headers }).then(r => r.json());
+    const firstEdit = edits.entries.filter(e => e.action === 'invoice-edit').at(-1);
+    assert.deepEqual(firstEdit.details.changes.amount, [null, 219.3]);
+    assert.equal(firstEdit.details.line, 'howmuch::foodpanda-claim');
+    assert.ok(edits.entries.some(e => e.action === 'invoice-edit' && e.details.reset));
+    const unlinks = await fetch(`${workerUrl}/history?action=unlink,delete&since=2000-01-01`, { headers }).then(r => r.json());
+    assert.deepEqual(unlinks.entries.map(e => e.action), ['delete', 'unlink']);
+    assert.equal((await fetch(`${workerUrl}/history?since=soon`, { headers })).status, 400);
+    console.log('Receipt history passed (link, date edit, unlink, delete, invoice edits, actors, survives deletion)');
+
     const todos = await fetch(`${workerUrl}/ynab/todos`, { headers }).then(r => r.json());
     assert.deepEqual(todos.todos.map(todo => todo.id).sort(),
       ['confirm-legacy', 'empty', 'field', 'field-split', 'legacy', 'split-in', 'transfer-out']);
@@ -238,6 +276,9 @@ async function main() {
       { id: 'claim-1', status: 'claimed' },
       { id: 'claim-2', status: 'claimed' },
     ]);
+    const claimedHistory = await fetch(`${workerUrl}/receipt/claim-1.pdf/history`, { headers }).then(r => r.json());
+    assert.deepEqual(claimedHistory.entries.map(e => [e.action, e.details.invoiceID, e.details.claims[0].id]),
+      [['marked-claimed', 'invoice-1', 'claim-1']]);
 
     responseMode = 'legacy';
     const legacy = await markClaimed(workerUrl, lines);

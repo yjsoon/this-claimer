@@ -4415,3 +4415,70 @@ a.receipt-source-tag:hover {
     min-height: 40px;
   }
 }
+
+/* ---------- Receipt history (preview) ---------------------------------- */
+.preview-history {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  padding: 16px 20px;
+  background: var(--surface);
+  color: var(--text);
+}
+
+.preview-history[hidden] { display: none; }
+
+.preview-history-empty {
+  margin: 24px auto;
+  max-width: 420px;
+  text-align: center;
+  color: var(--text-2);
+  font-size: 0.88rem;
+}
+
+.preview-history-list {
+  list-style: none;
+  margin: 0 auto;
+  padding: 0;
+  max-width: 640px;
+}
+
+.preview-history-list li {
+  padding: 10px 0 10px 16px;
+  border-left: 2px solid var(--border-strong);
+  position: relative;
+}
+
+.preview-history-list li::before {
+  content: '';
+  position: absolute;
+  left: -5px;
+  top: 15px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--text-2);
+}
+
+.preview-history-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  align-items: baseline;
+}
+
+.preview-history-title { font-weight: 650; font-size: 0.9rem; }
+
+.preview-history-head time,
+.preview-history-who {
+  color: var(--text-2);
+  font-size: 0.78rem;
+  white-space: nowrap;
+}
+
+.preview-history-detail {
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+
+.preview-history-who { margin-top: 2px; white-space: normal; }

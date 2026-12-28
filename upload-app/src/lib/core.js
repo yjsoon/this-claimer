@@ -83,7 +83,8 @@ function cycleTheme() {
 
 export function authHeaders() {
   const token = getAuthToken();
-  return token ? { 'X-Auth-Token': token } : {};
+  // X-Actor tells the receipt history these changes came from the web app.
+  return token ? { 'X-Auth-Token': token, 'X-Actor': 'web app' } : {};
 }
 
 // `message` says why the prompt opened. It replaces whatever the status line

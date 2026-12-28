@@ -1,5 +1,5 @@
 import { API_BASE } from './constants.js';
-import { authHeaders, placeStatus } from './core.js';
+import { authHeaders, escapeHtml, placeStatus } from './core.js';
 
 const previewOverlay = document.getElementById('previewOverlay');
 const previewBackdrop = previewOverlay.querySelector('.preview-backdrop');
@@ -16,6 +16,9 @@ const previewNext = document.getElementById('previewNext');
 const previewAmountInput = document.getElementById('previewAmountInput');
 const previewAmountCurrency = document.getElementById('previewAmountCurrency');
 const previewAmountFx = document.getElementById('previewAmountFx');
+const previewHistoryBtn = document.getElementById('previewHistoryBtn');
+const previewHistory = document.getElementById('previewHistory');
+let previewKey = '';
 let previewReviewAction = null;
 let previewNavigateAction = null;
 let previewAmountAction = null;
@@ -51,6 +54,92 @@ function updatePreviewConfirm(hasNext) {
     : 'Confirm invoice line and close');
 }
 
+// Receipt metadata fields as the history shows them.
+const FIELD_LABELS = {
+  receiptDate: 'date', detectedReceiptDate: 'AI date', taggedAmount: 'amount', taggedCurrency: 'currency',
+  taggedAmountSgdApprox: 'SGD estimate', taggedVendor: 'vendor', taggedPurpose: 'purpose',
+  taggedGstShown: 'GST shown', taggedGstAmount: 'GST amount', taggedStatus: 'read status', taggedError: 'read error',
+  linkedClaimDescription: 'claim', xeroPendingInvoiceNumber: 'Xero draft bill',
+  section: 'section', gstShown: 'GST shown', taxType: 'tax code', amount: 'amount', date: 'date',
+  description: 'description', accountCode: 'account', remark: 'remark', include: 'included', reviewed: 'reviewed',
+};
+
+function shown(value) {
+  return value === null || value === undefined || value === '' ? '(none)' : String(value);
+}
+
+function describeChanges(changes = {}) {
+  return Object.entries(changes)
+    .filter(([field]) => FIELD_LABELS[field])
+    .map(([field, [before, after]]) => `${FIELD_LABELS[field]}: ${shown(before)} → ${shown(after)}`);
+}
+
+function describeEntry({ action, details = {} }) {
+  const changes = details.changes || {};
+  const after = (field) => changes[field]?.[1];
+  const before = (field) => changes[field]?.[0];
+  switch (action) {
+    case 'upload':
+      return { title: details.source === 'gmail' ? `Imported from Gmail (${details.gmailAccount || 'linked account'})` : 'Uploaded',
+        lines: [details.gmailSubject, details.originalName].filter(Boolean) };
+    case 'link': return { title: 'Linked to a claim', lines: [shown(after('linkedClaimDescription'))] };
+    case 'unlink': return { title: 'Unlinked from a claim', lines: [shown(before('linkedClaimDescription'))] };
+    case 'date-edit': return { title: 'Receipt date changed', lines: describeChanges(changes) };
+    case 'invoice-edit':
+      return { title: details.reset ? 'Invoice line reset' : 'Invoice line edited', lines: describeChanges(changes) };
+    case 'xero-draft': return { title: `Added to Xero draft bill ${shown(after('xeroPendingInvoiceNumber'))}`, lines: [] };
+    case 'xero-draft-cleared': return { title: `Removed from Xero draft bill ${shown(before('xeroPendingInvoiceNumber'))}`, lines: [] };
+    case 'marked-claimed':
+      return { title: 'Marked claimed', lines: (details.claims || []).map((claim) => shown(claim.description || claim.id)) };
+    case 'delete': return { title: 'Deleted', lines: [] };
+    case 'ai-read': return { title: 'Read by AI', lines: describeChanges(changes) };
+    default: return { title: action, lines: describeChanges(changes) };
+  }
+}
+
+function renderHistory(entries) {
+  if (entries.length === 0) {
+    previewHistory.innerHTML = '<p class="preview-history-empty">No changes recorded. History covers changes made since it was turned on.</p>';
+    return;
+  }
+  previewHistory.innerHTML = `<ol class="preview-history-list">${entries.map((entry) => {
+    const { title, lines } = describeEntry(entry);
+    const when = new Date(entry.at);
+    // Without an Access identity the actor is just "password holder"; the
+    // client (web app, Amp, a script) says more.
+    const who = entry.actor === 'password holder' ? entry.client : `${entry.actor} · ${entry.client}`;
+    return `<li>
+      <div class="preview-history-head">
+        <span class="preview-history-title">${escapeHtml(title)}</span>
+        <time datetime="${escapeHtml(entry.at)}">${escapeHtml(when.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }))}</time>
+      </div>
+      ${lines.map((line) => `<div class="preview-history-detail">${escapeHtml(line)}</div>`).join('')}
+      <div class="preview-history-who">${escapeHtml(who)}</div>
+    </li>`;
+  }).join('')}</ol>`;
+}
+
+function setHistoryOpen(open) {
+  previewHistory.hidden = !open;
+  previewHistoryBtn.setAttribute('aria-pressed', String(open));
+  previewHistoryBtn.textContent = open ? 'Receipt' : 'History';
+  previewHistoryBtn.title = open ? 'Back to the receipt' : 'Who changed this receipt, and when';
+}
+
+async function showHistory() {
+  const key = previewKey;
+  setHistoryOpen(true);
+  previewHistory.innerHTML = '<p class="preview-history-empty"><span class="spinner"></span> Loading history…</p>';
+  try {
+    const response = await fetch(`${API_BASE}/receipt/${encodeURIComponent(key)}/history`, { headers: authHeaders() });
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+    if (key === previewKey) renderHistory(data.entries || []);
+  } catch (err) {
+    if (key === previewKey) previewHistory.innerHTML = `<p class="preview-history-empty">Couldn't load history: ${escapeHtml(err.message)}</p>`;
+  }
+}
+
 function clearPreviewMedia() {
   for (const media of [previewImage, previewPdf]) {
     media.onload = null;
@@ -63,6 +152,8 @@ function clearPreviewMedia() {
 export async function openPreview(key, displayName, { amount = 0, fxEstimate = false, onAmountChange = null, reviewed = false, onReview = null, onNavigate = null, hasPrevious = false, hasNext = false } = {}) {
   const request = ++previewRequest;
   clearPreviewMedia();
+  previewKey = key;
+  setHistoryOpen(false);
   previewFilename.textContent = displayName;
   previewSpinner.classList.add('loading');
   previewReviewAction = typeof onReview === 'function' ? onReview : null;
@@ -143,6 +234,10 @@ export function closePreview() {
 
 export function initPreview() {
   previewClose.addEventListener('click', closePreview);
+  previewHistoryBtn.addEventListener('click', () => {
+    if (previewHistory.hidden) showHistory();
+    else setHistoryOpen(false);
+  });
   previewBackdrop.addEventListener('click', closePreview);
   for (const [button, direction] of [[previewPrevious, -1], [previewNext, 1]]) {
     button.addEventListener('click', (e) => {

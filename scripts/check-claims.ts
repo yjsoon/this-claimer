@@ -52,6 +52,15 @@ interface Report {
   unlinkedReceipts: Receipt[];
 }
 
+interface HistoryEntry {
+  receiptKey: string;
+  at: string;
+  action: string;
+  actor: string;
+  client: string;
+  details: { changes?: Record<string, [string | null, string | null]>; metadata?: Record<string, string> };
+}
+
 interface Finding {
   claim?: Claim;
   receipt?: Receipt;
@@ -70,7 +79,9 @@ function parseArgs(argv: string[]) {
 
 Read-only check of open claims and receipts. Lists claims without receipts,
 transfers counted twice, receipts whose amount or date don't match their claim,
-estimated FX amounts, receipts the AI couldn't read, and unlinked receipts.`);
+estimated FX amounts, receipts the AI couldn't read, and unlinked receipts.
+Claims without a receipt also say when a receipt was unlinked from them or
+deleted, and by whom, from the worker's change history.`);
       process.exit(0);
     } else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -169,6 +180,42 @@ function checkLinkedClaim(claim: Claim): Finding[] {
   return findings;
 }
 
+function claimIdsIn(json: string | null | undefined, single?: string | null): string[] {
+  try {
+    const ids = JSON.parse(json || '[]');
+    if (Array.isArray(ids) && ids.length) return ids.map(String);
+  } catch { /* fall through to the single id */ }
+  return single ? [single] : [];
+}
+
+// When a receipt was unlinked from a claim, or deleted while linked to it.
+// Returns lines such as "receipt x.pdf unlinked 2026-10-02 by web app".
+function lostReceipts(history: HistoryEntry[], claimId: string): string[] {
+  return history.flatMap((entry) => {
+    const before = entry.action === 'delete'
+      ? claimIdsIn(entry.details.metadata?.linkedClaimIds, entry.details.metadata?.linkedClaimId)
+      : claimIdsIn(entry.details.changes?.linkedClaimIds?.[0], entry.details.changes?.linkedClaimId?.[0]);
+    const after = entry.action === 'delete' ? [] : claimIdsIn(entry.details.changes?.linkedClaimIds?.[1]);
+    if (!before.includes(claimId) || after.includes(claimId)) return [];
+    const who = entry.actor === 'password holder' ? entry.client : `${entry.actor} (${entry.client})`;
+    const verb = entry.action === 'delete' ? 'deleted' : 'unlinked';
+    return [`receipt ${entry.receiptKey} ${verb} ${entry.at.slice(0, 16).replace('T', ' ')} UTC by ${who}`];
+  });
+}
+
+async function fetchLossHistory(baseUrl: string, sinceDate: string): Promise<HistoryEntry[] | null> {
+  // Links change after the charge, so look a little before the claims window.
+  const since = new Date(Date.parse(`${sinceDate}T00:00:00Z`) - 30 * 86_400_000).toISOString();
+  const url = new URL(`${baseUrl}/history`);
+  url.searchParams.set('action', 'link,unlink,delete');
+  url.searchParams.set('since', since);
+  url.searchParams.set('limit', '500');
+  const response = await fetch(url, { headers: { ...accessHeaders(), 'X-Auth-Token': requiredEnv('R2_PASSWORD') } });
+  // A worker without the history API yet: report without it.
+  if (!response.ok) return null;
+  return ((await response.json()) as { entries: HistoryEntry[] }).entries;
+}
+
 function printSection(title: string, findings: Finding[]) {
   console.log(`\n## ${title} (${findings.length})`);
   if (findings.length === 0) {
@@ -197,6 +244,7 @@ async function main() {
   if (!response.ok) throw new Error(`GET ${url.pathname} failed: ${response.status} ${await response.text()}`);
   const report = await response.json() as Report;
 
+  const history = await fetchLossHistory(baseUrl, report.sinceDate);
   const allClaims = [...report.linkedClaims, ...report.missingReceiptClaims];
   const doubleCounted = findDoubleCounted(allClaims);
   const pairedIds = new Set(doubleCounted.flat().map((claim) => claim.id));
@@ -208,7 +256,13 @@ async function main() {
   const sections: Record<string, Finding[]> = {
     'Claims without a receipt': report.missingReceiptClaims
       .filter((claim) => !coveredByOtherLeg.has(claim.id))
-      .map((claim) => ({ claim, note: pairedIds.has(claim.id) ? 'other leg of the same transfer is also listed' : 'no receipt linked' })),
+      .map((claim) => ({
+        claim,
+        note: [
+          pairedIds.has(claim.id) ? 'other leg of the same transfer is also listed' : 'no receipt linked',
+          ...lostReceipts(history || [], claim.id),
+        ].join('; '),
+      })),
     'Transfers listed as two claims (claim only one leg)': doubleCounted.map(([a, b]) => ({
       claim: a,
       note: `same charge as ${claimLabel(b)}`,
@@ -240,6 +294,7 @@ async function main() {
   console.log(`Open claims since ${report.sinceDate}: ${report.summary.todoClaimCount} (${args.backend})`);
   console.log(`Things to look at: ${problems}`);
   if (report.summary.receiptScanTruncated) console.log('Warning: the receipt scan was truncated, so some receipts were not checked.');
+  if (!history) console.log('Note: the worker has no change history yet, so lost receipt links are not shown.');
   Object.entries(sections).forEach(([title, findings]) => printSection(title, findings));
 }
 

@@ -176,7 +176,11 @@ function validPatch(patch: unknown): patch is Record<string, unknown> {
   });
 }
 
-export async function invoiceEditsResponse(request: Request, bucket: R2Bucket, key: string): Promise<Response> {
+// `onWritten` hears each saved edit as the line's changed fields, before and after.
+export async function invoiceEditsResponse(
+  request: Request, bucket: R2Bucket, key: string,
+  onWritten: (details: { line: string; reset: boolean; changes: Record<string, [unknown, unknown]> }) => Promise<void>,
+): Promise<Response> {
   const json = (body: unknown, status = 200) => Response.json(body, { status });
   if (key.startsWith(INVOICE_EDITS_PREFIX) || !(await bucket.head(key))) {
     return json({ error: 'Receipt not found' }, 404);
@@ -213,5 +217,13 @@ export async function invoiceEditsResponse(request: Request, bucket: R2Bucket, k
     httpMetadata: { contentType: 'application/json' },
   });
   if (!written) return json({ error: 'Invoice edits changed. Refresh before retrying.', ...await readInvoiceEdits(bucket, key) }, 409);
+  const before = current.lines[lineId] || {};
+  const changes: Record<string, [unknown, unknown]> = {};
+  for (const field of new Set([...Object.keys(before), ...Object.keys(edits)])) {
+    // Review snapshots are bookkeeping copies of the other fields.
+    if (field.endsWith('Snapshot')) continue;
+    if (JSON.stringify(before[field]) !== JSON.stringify(edits[field])) changes[field] = [before[field] ?? null, edits[field] ?? null];
+  }
+  await onWritten({ line: lineId, reset: patch === null, changes });
   return json(next);
 }
