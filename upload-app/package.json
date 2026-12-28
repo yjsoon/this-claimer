@@ -13,7 +13,8 @@
     "test:access": "node test/access.cjs",
     "test:security": "node test/security.cjs",
     "smoke:ai-frontend": "node test/ai-frontend.cjs",
-    "test:pending-tags": "node test/pending-tags.cjs"
+    "test:pending-tags": "node test/pending-tags.cjs",
+    "test:metadata-race": "node test/metadata-race.cjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20260911.1",

@@ -928,7 +928,11 @@ async function getUsdSgdRate(date: string): Promise<FxRateResult> {
 async function patchReceiptMetadata(
   env: Env,
   key: string,
-  metadataPatch: Record<string, string | undefined>,
+  // A function patch is rebuilt from the receipt's current metadata on every
+  // attempt, for fields whose new value depends on what is stored now.
+  metadataPatch:
+    | Record<string, string | undefined>
+    | ((current: Record<string, string>) => Record<string, string | undefined>),
   expectedClaimsBackend?: ClaimsBackend,
   // What to record in the history. The AI tagging callers pass nothing, so
   // their amount, date and GST findings are recorded as the AI reader's.
@@ -947,7 +951,8 @@ async function patchReceiptMetadata(
       throw new ClaimsBackendInputError('Receipt link belongs to a different claims backend.');
     }
 
-    Object.entries(metadataPatch).forEach(([metaKey, value]) => {
+    const patch = typeof metadataPatch === 'function' ? metadataPatch(existing.customMetadata || {}) : metadataPatch;
+    Object.entries(patch).forEach(([metaKey, value]) => {
       if (value === undefined) {
         delete mergedMetadata[metaKey];
         return;
@@ -955,8 +960,14 @@ async function patchReceiptMetadata(
       mergedMetadata[metaKey] = value;
     });
 
+    // Write only if nobody else wrote since we read. The etag can't tell: it
+    // is the MD5 of the file bytes, which a metadata-only write keeps, so an
+    // etag check let a slow AI read overwrite a link made while it ran. Every
+    // write sets a new upload time, so require the stored one to be no newer
+    // than what we read. (R2 ignores uploadedBefore when etagMatches passes,
+    // so the two can't be combined.)
     const updated = await env.RECEIPTS.put(key, content, {
-      onlyIf: { etagMatches: existing.etag },
+      onlyIf: { uploadedBefore: new Date(existing.uploaded.getTime() + 1) },
       httpMetadata: existing.httpMetadata,
       customMetadata: mergedMetadata,
     });
@@ -1463,12 +1474,13 @@ async function tagReceiptAmount(env: Env, key: string, options: { force?: boolea
 
     const status = extracted.amount === null ? 'missing' : 'ok';
     const detectedReceiptDate = extracted.receiptDate;
-    const hasManualDateOverride = metadata.receiptDateSource === 'manual' && !!metadata.receiptDate;
-
-    const nextReceiptDate = hasManualDateOverride
-      ? metadata.receiptDate
-      : detectedReceiptDate || metadata.receiptDate;
-    const nextReceiptDateSource = hasManualDateOverride ? 'manual' : nextReceiptDate ? 'ai' : undefined;
+    // A date someone set by hand wins, including one set while the AI read.
+    const nextReceiptDateFor = (current: Record<string, string>) => {
+      const manual = current.receiptDateSource === 'manual' && !!current.receiptDate;
+      const date = manual ? current.receiptDate : detectedReceiptDate || current.receiptDate;
+      return { date, source: manual ? 'manual' : date ? 'ai' : undefined };
+    };
+    const nextReceiptDate = nextReceiptDateFor(metadata).date;
 
     const fxBaseDate =
       nextReceiptDate || getDateFromIsoDateTime(metadata.uploadedAt) || new Date().toISOString().slice(0, 10);
@@ -1498,15 +1510,15 @@ async function tagReceiptAmount(env: Env, key: string, options: { force?: boolea
       fxStatus = 'not_usd';
     }
 
-    await patchReceiptMetadata(env, key, {
+    await patchReceiptMetadata(env, key, (current) => ({
       taggedStatus: status,
       taggedAmount: extracted.amount === null ? undefined : extracted.amount.toFixed(2),
       taggedCurrency: extracted.currency,
       taggedConfidence: extracted.confidence.toFixed(2),
       detectedReceiptDate: detectedReceiptDate || undefined,
       detectedReceiptDateConfidence: extracted.receiptDateConfidence.toFixed(2),
-      receiptDate: nextReceiptDate || undefined,
-      receiptDateSource: nextReceiptDateSource,
+      receiptDate: nextReceiptDateFor(current).date || undefined,
+      receiptDateSource: nextReceiptDateFor(current).source,
       taggedVendor: extracted.vendor || undefined,
       taggedPurpose: extracted.purpose || undefined,
       taggedModel: extracted.model,
@@ -1522,7 +1534,7 @@ async function tagReceiptAmount(env: Env, key: string, options: { force?: boolea
       // so an earlier successful GST tag survives a forced amount re-tag.
       ...(gst ? buildGstMetadataPatch(gst) : { taggedGstError: gstError }),
       taggedError: undefined,
-    });
+    }));
 
     if (extracted.amount === null) {
       return { key, status: 'skipped', reason: 'amount_not_found' };
@@ -2569,21 +2581,15 @@ export default {
           });
         }
 
-        const head = await env.RECEIPTS.head(key);
-        if (!head) {
-          return new Response(JSON.stringify({ error: 'Receipt not found' }), {
-            status: 404,
-            headers: { ...corsHeaders, 'Content-Type': 'application/json' },
-          });
-        }
-
-        const detectedDate = extractIsoDate(head.customMetadata?.detectedReceiptDate);
-        const fallbackDate = detectedDate || undefined;
-        const fallbackSource = detectedDate ? 'ai' : undefined;
-
-        const updated = await patchReceiptMetadata(env, key, {
-          receiptDate: manualDate || fallbackDate,
-          receiptDateSource: manualDate ? 'manual' : fallbackSource,
+        let fallbackDate: string | undefined;
+        let fallbackSource: string | undefined;
+        const updated = await patchReceiptMetadata(env, key, (current) => {
+          fallbackDate = extractIsoDate(current.detectedReceiptDate) || undefined;
+          fallbackSource = fallbackDate ? 'ai' : undefined;
+          return {
+            receiptDate: manualDate || fallbackDate,
+            receiptDateSource: manualDate ? 'manual' : fallbackSource,
+          };
         }, undefined, { action: 'date-edit', by });
         if (!updated) {
           return new Response(JSON.stringify({ error: 'Receipt not found' }), {
