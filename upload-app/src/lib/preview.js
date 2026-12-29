@@ -10,6 +10,7 @@ const previewImage = document.getElementById('previewImage');
 const previewPdf = document.getElementById('previewPdf');
 const previewSpinner = document.getElementById('previewSpinner');
 const previewReview = document.getElementById('previewReview');
+const previewFields = document.getElementById('previewFields');
 const previewReviewBtn = document.getElementById('previewReviewBtn');
 const previewReviewState = document.getElementById('previewReviewState');
 const previewPrevious = document.getElementById('previewPrevious');
@@ -151,7 +152,7 @@ function clearPreviewMedia() {
   }
 }
 
-export async function openPreview(key, displayName, { amount = 0, fxEstimate = false, onAmountChange = null, reviewed = false, onReview = null, onNavigate = null, hasPrevious = false, hasNext = false } = {}) {
+export async function openPreview(key, displayName, { amount = 0, fxEstimate = false, onAmountChange = null, fields = null, reviewed = false, onReview = null, onNavigate = null, hasPrevious = false, hasNext = false } = {}) {
   const request = ++previewRequest;
   clearPreviewMedia();
   previewKey = key;
@@ -172,6 +173,9 @@ export async function openPreview(key, displayName, { amount = 0, fxEstimate = f
   updatePreviewReview(reviewed);
   updatePreviewConfirm(hasNext);
   previewReview.hidden = !previewReviewAction;
+  // Editors the caller built for this receipt, such as an invoice line's fields.
+  previewFields.replaceChildren(...(fields ? [fields] : []));
+  previewFields.hidden = !fields;
   previewOverlay.classList.toggle('has-review-action', Boolean(previewReviewAction));
   if (!previewOverlay.classList.contains('active')) previewOpener = document.activeElement;
   page.inert = true;
@@ -233,6 +237,8 @@ export function closePreview() {
   previewNavigateAction = null;
   previewAmountAction = null;
   previewReview.hidden = true;
+  previewFields.replaceChildren();
+  previewFields.hidden = true;
   // An outcome shown over the preview goes back to the page with the user.
   placeStatus();
   setTimeout(() => {
@@ -260,6 +266,15 @@ export function initPreview() {
     e.stopPropagation();
     if (e.key === 'Escape') previewAmountInput.value = previewAmountValue.toFixed(2);
     if (e.key === 'Escape' || commitPreviewAmount()) previewOverlay.focus({ preventScroll: true });
+  });
+  // Enter saves a text field (its change event fires on blur) and Escape puts
+  // its saved value back; either returns the keyboard to the preview.
+  previewFields.addEventListener('keydown', (e) => {
+    if ((e.key !== 'Enter' && e.key !== 'Escape') || e.isComposing || !e.target.matches('input')) return;
+    e.preventDefault();
+    e.stopPropagation();
+    if (e.key === 'Escape') e.target.value = e.target.defaultValue;
+    previewOverlay.focus({ preventScroll: true });
   });
   previewReviewBtn.addEventListener('click', (e) => {
     if (!previewReviewAction || e.detail > 1 || !commitPreviewAmount()) return;

@@ -1212,6 +1212,42 @@ async function main() {
   assert.equal(await previewRows.first().locator('[data-field="amount"]').innerText(), 'S$20.96');
   assert.equal(await previewRows.last().locator('[data-field="amount"]').innerText(), 'S$27.43', 'preview edits must persist to their own lines');
   assert.equal(await navigationPage.locator('.inv-review-btn[aria-pressed="true"]').count(), 2);
+
+  // The preview edits description, account, type and tax code like the table,
+  // and Confirm & next still follows the opening order after the line moves.
+  const editedId = await previewRows.first().getAttribute('data-id');
+  const editedRow = navigationPage.locator(`tr[data-id="${editedId}"]`);
+  const fieldPatches = [];
+  navigationPage.on('request', (request) => {
+    if (request.url().endsWith('/invoice-edits') && request.method() === 'PATCH') fieldPatches.push(request.postDataJSON().patch);
+  });
+  await editedRow.locator('.inv-preview-btn').click();
+  const previewDescription = navigationPage.getByRole('textbox', { name: 'Description' });
+  await previewDescription.fill('Team lunch for class');
+  await previewDescription.press('Enter');
+  assert.equal(await navigationPage.locator('#previewOverlay.active').count(), 1, 'saving the description with Enter must not confirm or advance');
+  assert.match(await editedRow.locator('[data-field="description"]').innerText(), /Team lunch for class/);
+  const accountSaved = navigationPage.waitForRequest((request) => request.url().endsWith('/invoice-edits')
+    && request.method() === 'PATCH' && request.postDataJSON().patch.accountCode === '111');
+  await navigationPage.getByRole('combobox', { name: 'Account' }).selectOption('111');
+  await accountSaved;
+  assert.equal(await editedRow.locator('[data-field="accountCode"]').innerText(), 'alpha Expenses - 111');
+  const otherType = (await navigationPage.getByRole('combobox', { name: 'Bill type' }).inputValue()) === 'transport' ? 'gst' : 'transport';
+  await navigationPage.getByRole('combobox', { name: 'Bill type' }).selectOption(otherType);
+  if (otherType === 'transport') {
+    assert.equal(await navigationPage.getByRole('combobox', { name: 'Account' }).inputValue(), '451', 'a transport line shows the account the type switched it to');
+  } else {
+    assert.equal(await navigationPage.getByRole('combobox', { name: 'Tax code' }).inputValue(), 'INPUTY24', 'a GST line shows the tax code the type switched it to');
+  }
+  assert.equal(await editedRow.locator('.inv-review-btn').getAttribute('aria-pressed'), 'true', 'preview field edits keep the line reviewed');
+  await navigationPage.locator('#previewReviewBtn').click();
+  assert.equal(await navigationPage.locator('#previewFilename').textContent(), secondFilename, 'Confirm & next follows the order the preview opened with');
+  await navigationPage.keyboard.press('Escape');
+  await navigationPage.waitForLoadState('networkidle');
+  assert.ok(fieldPatches.some((patch) => patch.description === 'Team lunch for class'), 'description saves through invoice edits');
+  await navigationPage.reload({ waitUntil: 'networkidle' });
+  assert.match(await editedRow.locator('[data-field="description"]').innerText(), /Team lunch for class/);
+  assert.equal(await editedRow.locator('[data-field="section"]').innerText(), otherType === 'transport' ? 'Transport' : 'GST');
   await navigationPage.close();
 
   const conflictReceipts = [1, 2, 3].map(n => ({
@@ -1778,7 +1814,7 @@ async function main() {
   await badgePage.locator('.invoice-section .inv-preview-btn').first().click();
   await badgePage.waitForSelector('#previewOverlay.active');
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261228-fx-estimate');
+    const { loadReceipts } = await import('/claims.js?v=20261229-preview-fields');
     await loadReceipts();
   });
   await badgePage.waitForSelector('#previewOverlay:not(.active)');
@@ -1858,7 +1894,7 @@ async function main() {
   badgePage.removeListener('dialog', acceptPendingBill);
   delete badgeState.holdInvoiceSave;
   await badgePage.evaluate(async () => {
-    const { loadReceipts } = await import('/claims.js?v=20261228-fx-estimate');
+    const { loadReceipts } = await import('/claims.js?v=20261229-preview-fields');
     await loadReceipts();
   });
   assert.equal(await badgePush.isDisabled(), true, 'background refresh must preserve the in-flight push lock');

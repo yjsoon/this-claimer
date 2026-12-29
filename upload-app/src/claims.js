@@ -44,7 +44,7 @@ import {
   describeMatchReason,
   makeSuggestionPairId,
 } from './lib/match.js';
-import { openPreview } from './lib/preview.js?v=20261228-fx-estimate';
+import { openPreview } from './lib/preview.js?v=20261229-preview-fields';
 import { getAiStatus, isClaudeConfigured, loadAiSettings } from './ai.js?v=20261015-ai';
 
 const dropzone = document.getElementById('dropzone');

@@ -16,8 +16,8 @@ import {
   getComparableReceiptAmounts,
 } from './lib/match.js';
 import { accountExamples, buildAccountModel, guessAccountCode, lineGuessText } from './lib/account-guess.js';
-import { openPreview, closePreview } from './lib/preview.js?v=20261228-fx-estimate';
-import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261228-fx-estimate';
+import { openPreview, closePreview } from './lib/preview.js?v=20261229-preview-fields';
+import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261229-preview-fields';
 
 const claimsView = document.getElementById('claimsView');
 const navClaims = document.getElementById('navClaims');
@@ -1151,6 +1151,34 @@ function openInvoiceSelect(cell, options, renderDisplay, onCommit) {
   }
 }
 
+function accountOptionsHtml(line, accounts) {
+  // A default from history may not be in a short account list; listing it
+  // keeps an untouched dropdown from silently switching to the first option.
+  const listed = accounts.some((a) => a.code === line.accountCode) || !line.accountCode
+    ? accounts
+    : [{ code: line.accountCode, name: '' }, ...accounts];
+  return listed
+    .map((a) => `<option value="${escapeHtml(a.code)}" ${a.code === line.accountCode ? 'selected' : ''}>${escapeHtml(accountLabel(a.code, accounts))}</option>`)
+    .join('');
+}
+
+function taxTypeOptionsHtml(line, taxTypes = invoiceTaxTypes(), { short = false } = {}) {
+  const current = deriveTaxType(line);
+  const label = (taxType) => (short && TAX_TYPE_SHORT_NAME[taxType]
+    ? `${taxType} - ${TAX_TYPE_SHORT_NAME[taxType]}`
+    : taxTypeLabel(taxType, taxTypes));
+  return taxTypes
+    .map((t) => `<option value="${escapeHtml(t.taxType)}" ${t.taxType === current ? 'selected' : ''}>${escapeHtml(label(t.taxType))}</option>`)
+    .join('');
+}
+
+function sectionOptionsHtml(line) {
+  const current = getLineSection(line);
+  return INVOICE_BUCKETS
+    .map((b) => `<option value="${b}" ${b === current ? 'selected' : ''}>${escapeHtml(BUCKET_LABEL[b])}</option>`)
+    .join('');
+}
+
 function attachAccountEditCell(cell, line, accounts) {
   const renderDisplay = () => {
     cell.classList.remove('is-editing');
@@ -1163,40 +1191,59 @@ function attachAccountEditCell(cell, line, accounts) {
     closeActiveInvoiceEdit({ commit: true });
     activeInvoiceEditCell = cell;
     cell.classList.add('is-editing');
-    // A default from history may not be in a short account list; listing it
-    // keeps an untouched dropdown from silently switching to the first option.
-    const listed = accounts.some((a) => a.code === line.accountCode) || !line.accountCode
-      ? accounts
-      : [{ code: line.accountCode, name: '' }, ...accounts];
-    const options = listed
-      .map((a) => `<option value="${escapeHtml(a.code)}" ${a.code === line.accountCode ? 'selected' : ''}>${escapeHtml(accountLabel(a.code, accounts))}</option>`)
-      .join('');
-    const originalCode = line.accountCode;
-    openInvoiceSelect(cell, options, renderDisplay, (nextCode) => {
-      const prevSection = getLineSection(line);
-      const changed = nextCode !== originalCode;
-      line.accountCode = nextCode;
-      if (changed) saveInvoiceEdit(line.id, { accountCode: line.accountCode });
-      if (TRANSPORT_CODES.includes(line.accountCode) && getLineSection(line) !== 'transport') {
-        setLineSection(line, 'transport');
+    openInvoiceSelect(cell, accountOptionsHtml(line, accounts), renderDisplay, (nextCode) => {
+      if (changeLineAccount(line, nextCode, cell)) {
         renderInvoiceEditor();
         return;
       }
-      if (line.section === 'transport' && !TRANSPORT_CODES.includes(line.accountCode)) {
-        line.section = lineBucket(line);
-        saveInvoiceEdit(line.id, { section: line.section, accountCode: line.accountCode });
-        reaffirmLineReviewAfterEdit(line);
-        renderInvoiceEditor();
-        return;
-      }
-      if (changed) reaffirmLineReviewAfterEdit(line, cell);
       renderDisplay();
-      if (getLineSection(line) !== prevSection) renderInvoiceEditor();
-      else updateSectionHeaders();
+      updateSectionHeaders();
     });
   };
 
   renderDisplay();
+}
+
+// The table cells and the receipt preview save account, tax code and bill
+// type through these, so hand-picked accounts feed the learned defaults either
+// way. Each returns true when the line moved to another section.
+function changeLineAccount(line, nextCode, contextEl) {
+  const prevSection = getLineSection(line);
+  const changed = nextCode !== line.accountCode;
+  line.accountCode = nextCode;
+  if (changed) saveInvoiceEdit(line.id, { accountCode: line.accountCode });
+  if (TRANSPORT_CODES.includes(line.accountCode) && getLineSection(line) !== 'transport') {
+    setLineSection(line, 'transport');
+    return true;
+  }
+  if (line.section === 'transport' && !TRANSPORT_CODES.includes(line.accountCode)) {
+    line.section = lineBucket(line);
+    saveInvoiceEdit(line.id, { section: line.section, accountCode: line.accountCode });
+    reaffirmLineReviewAfterEdit(line);
+    return true;
+  }
+  if (changed) reaffirmLineReviewAfterEdit(line, contextEl);
+  return getLineSection(line) !== prevSection;
+}
+
+function changeLineTaxType(line, next, contextEl) {
+  const prevSection = getLineSection(line);
+  const changed = next !== deriveTaxType(line);
+  line.taxType = next;
+  line.gstShown = next === 'INPUTY24';
+  if (changed) saveInvoiceEdit(line.id, { taxType: line.taxType, gstShown: line.gstShown });
+  if (getLineSection(line) !== lineBucket(line)) {
+    line.section = lineBucket(line);
+    saveInvoiceEdit(line.id, { section: line.section });
+  }
+  if (changed) reaffirmLineReviewAfterEdit(line, contextEl);
+  return getLineSection(line) !== prevSection;
+}
+
+function changeLineSection(line, next) {
+  if (next === getLineSection(line)) return false;
+  setLineSection(line, next);
+  return true;
 }
 
 function attachTaxTypeEditCell(cell, line) {
@@ -1212,22 +1259,8 @@ function attachTaxTypeEditCell(cell, line) {
     closeActiveInvoiceEdit({ commit: true });
     activeInvoiceEditCell = cell;
     cell.classList.add('is-editing');
-    const current = deriveTaxType(line);
-    const options = taxTypes
-      .map((t) => `<option value="${escapeHtml(t.taxType)}" ${t.taxType === current ? 'selected' : ''}>${escapeHtml(taxTypeLabel(t.taxType, taxTypes))}</option>`)
-      .join('');
-    openInvoiceSelect(cell, options, renderDisplay, (next) => {
-      const prevSection = getLineSection(line);
-      const changed = next !== current;
-      line.taxType = next;
-      line.gstShown = next === 'INPUTY24';
-      if (changed) saveInvoiceEdit(line.id, { taxType: line.taxType, gstShown: line.gstShown });
-      if (getLineSection(line) !== lineBucket(line)) {
-        line.section = lineBucket(line);
-        saveInvoiceEdit(line.id, { section: line.section });
-      }
-      if (changed) reaffirmLineReviewAfterEdit(line, cell);
-      if (getLineSection(line) !== prevSection) renderInvoiceEditor();
+    openInvoiceSelect(cell, taxTypeOptionsHtml(line, taxTypes), renderDisplay, (next) => {
+      if (changeLineTaxType(line, next, cell)) renderInvoiceEditor();
       else renderDisplay();
       updateSectionHeaders();
     });
@@ -1248,21 +1281,54 @@ function attachTypeEditCell(cell, line) {
     closeActiveInvoiceEdit({ commit: true });
     activeInvoiceEditCell = cell;
     cell.classList.add('is-editing');
-    const current = getLineSection(line);
-    const options = INVOICE_BUCKETS
-      .map((b) => `<option value="${b}" ${b === current ? 'selected' : ''}>${escapeHtml(BUCKET_LABEL[b])}</option>`)
-      .join('');
-    openInvoiceSelect(cell, options, renderDisplay, (next) => {
-      if (next !== getLineSection(line)) {
-        setLineSection(line, next);
-        renderInvoiceEditor();
-      } else {
-        renderDisplay();
-      }
+    openInvoiceSelect(cell, sectionOptionsHtml(line), renderDisplay, (next) => {
+      if (changeLineSection(line, next)) renderInvoiceEditor();
+      else renderDisplay();
     });
   };
 
   renderDisplay();
+}
+
+// The receipt preview's description, account, bill type and tax code editors.
+// They save through the same paths as the table's cells.
+function previewLineFields(line) {
+  const fields = document.createElement('div');
+  fields.className = 'preview-line-fields';
+  const render = () => {
+    fields.innerHTML = `
+      <label class="preview-field preview-field-description"><span>Description</span>
+        <input class="inv-edit-input" type="text" data-field="description" aria-label="Description"></label>
+      <label class="preview-field"><span>Account</span>
+        <select class="inv-edit-select" data-field="accountCode" aria-label="Account">${accountOptionsHtml(line, invoiceAccounts())}</select></label>
+      <label class="preview-field"><span>Type</span>
+        <select class="inv-edit-select" data-field="section" aria-label="Bill type">${sectionOptionsHtml(line)}</select></label>
+      <label class="preview-field"><span>Tax</span>
+        <select class="inv-edit-select" data-field="taxType" aria-label="Tax code" title="${escapeHtml(taxTypeLabel(deriveTaxType(line)))}">${taxTypeOptionsHtml(line, undefined, { short: true })}</select></label>`;
+    const description = fields.querySelector('input');
+    // Escape in the preview puts the saved value back from defaultValue.
+    description.value = description.defaultValue = line.description || '';
+  };
+  fields.addEventListener('change', (e) => {
+    const { field } = e.target.dataset;
+    const value = e.target.value;
+    if (field === 'description') {
+      if (value === (line.description || '')) return;
+      line.description = value;
+      saveInvoiceEdit(line.id, { description: value });
+      reaffirmLineReviewAfterEdit(line);
+    } else if (field === 'accountCode') changeLineAccount(line, value);
+    else if (field === 'section') changeLineSection(line, value);
+    else if (field === 'taxType') changeLineTaxType(line, value);
+    else return;
+    renderInvoiceEditor();
+    // Account, type and tax code adjust one another, so show all of them again.
+    const focused = fields.contains(document.activeElement) ? document.activeElement.dataset.field : null;
+    render();
+    if (focused) fields.querySelector(`[data-field="${focused}"]`)?.focus({ preventScroll: true });
+  });
+  render();
+  return fields;
 }
 
 function attachInvoiceRowEditors(tr, line, accounts) {
@@ -1304,25 +1370,31 @@ function attachInvoiceRowEditors(tr, line, accounts) {
     e.stopPropagation();
     commitActiveInvoiceEdit();
     const previewButtons = [...invoicesSectionsEl.querySelectorAll('.inv-preview-btn')];
-    const previewIndex = previewButtons.indexOf(tr.querySelector('.inv-preview-btn'));
+    const previewIndex = previewButtons.indexOf(e.currentTarget);
+    // A preview edit can re-render the table and move this line to another
+    // section, so find rows by ID and keep the neighbours it was opened with.
+    const [previousId, nextId] = [-1, 1].map((d) => previewButtons[previewIndex + d]?.closest('tr[data-id]')?.dataset.id);
+    const liveRow = (id) => invoicesSectionsEl.querySelector(`tr[data-id="${CSS.escape(id)}"]`);
     openPreview(line.receiptKey, line.receiptName, {
       amount: Number(line.amount),
       fxEstimate: line.fxEstimate,
       onAmountChange: (amount) => {
         line.amount = amount;
         saveInvoiceEdit(line.id, { amount });
-        reaffirmLineReviewAfterEdit(line, tr);
-        tr.querySelector('[data-field="amount"] .inv-cell-text').textContent = invoiceAmountText(line);
+        const row = liveRow(line.id);
+        reaffirmLineReviewAfterEdit(line, row);
+        const amountText = row?.querySelector('[data-field="amount"] .inv-cell-text');
+        if (amountText) amountText.textContent = invoiceAmountText(line);
         updateSectionHeaders();
       },
-      hasPrevious: previewIndex > 0,
-      hasNext: previewIndex >= 0 && previewIndex < previewButtons.length - 1,
+      fields: previewLineFields(line),
+      hasPrevious: Boolean(previousId),
+      hasNext: Boolean(nextId),
       reviewed: isLineReviewed(line),
-      onReview: (reviewed) => setLineReviewed(line, reviewed, reviewBtn),
+      onReview: (reviewed) => setLineReviewed(line, reviewed, liveRow(line.id)?.querySelector('.inv-review-btn')),
       onNavigate: (direction) => {
-        const buttons = [...invoicesSectionsEl.querySelectorAll('.inv-preview-btn')];
-        const index = buttons.indexOf(tr.querySelector('.inv-preview-btn'));
-        const next = index >= 0 ? buttons[index + direction] : null;
+        const id = direction < 0 ? previousId : nextId;
+        const next = id && liveRow(id)?.querySelector('.inv-preview-btn');
         if (!next) return false;
         next.click();
         return true;

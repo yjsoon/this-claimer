@@ -30,19 +30,19 @@
       document.documentElement.dataset.themePreference = preference;
     })();
   </script>
-  <link rel="stylesheet" href="/style.css?v=20261228-fx-estimate">
+  <link rel="stylesheet" href="/style.css?v=20261229-preview-fields">
   <!-- Preload the module graph so it loads in one round instead of a three-level waterfall -->
-  <link rel="modulepreload" href="/main.js?v=20261228-fx-estimate">
-  <link rel="modulepreload" href="/claims.js?v=20261228-fx-estimate">
-  <link rel="modulepreload" href="/gmail.js?v=20261228-fx-estimate">
+  <link rel="modulepreload" href="/main.js?v=20261229-preview-fields">
+  <link rel="modulepreload" href="/claims.js?v=20261229-preview-fields">
+  <link rel="modulepreload" href="/gmail.js?v=20261229-preview-fields">
   <link rel="modulepreload" href="/ai.js?v=20261015-ai">
-  <link rel="modulepreload" href="/settings.js?v=20261228-fx-estimate">
-  <link rel="modulepreload" href="/invoices.js?v=20261228-fx-estimate">
+  <link rel="modulepreload" href="/settings.js?v=20261229-preview-fields">
+  <link rel="modulepreload" href="/invoices.js?v=20261229-preview-fields">
   <link rel="modulepreload" href="/lib/constants.js">
   <link rel="modulepreload" href="/lib/core.js">
   <link rel="modulepreload" href="/lib/state.js">
   <link rel="modulepreload" href="/lib/match.js">
-  <link rel="modulepreload" href="/lib/preview.js?v=20261228-fx-estimate">
+  <link rel="modulepreload" href="/lib/preview.js?v=20261229-preview-fields">
 </head>
 <body>
   <div id="authOverlay" class="auth-overlay" style="display: none;">
@@ -374,6 +374,7 @@
         <iframe id="previewPdf" class="preview-pdf" title="Receipt PDF preview"></iframe>
         <section id="previewHistory" class="preview-history" aria-label="Receipt history" hidden></section>
       </div>
+      <div id="previewFields" class="preview-fields" hidden></div>
       <div id="previewReview" class="preview-review" hidden>
         <label class="preview-amount-editor">
           Registered amount:
@@ -386,6 +387,6 @@
     </div>
   </div>
 
-  <script type="module" src="/main.js?v=20261228-fx-estimate"></script>
+  <script type="module" src="/main.js?v=20261229-preview-fields"></script>
 </body>
 </html>

@@ -2125,6 +2125,53 @@ body.selecting .claims-view {
   display: none;
 }
 
+/* An invoice line's description, account, type and tax code, above the
+   amount and Confirm bar. Desktop only: phones keep the receipt in view. */
+.preview-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) max-content max-content;
+  gap: 12px;
+  flex-shrink: 0;
+  padding: 10px 18px 0;
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.preview-fields[hidden] { display: none; }
+.preview-fields:not([hidden]) + .preview-review { border-top: none; }
+.preview-line-fields { display: contents; }
+
+.preview-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 0.76rem;
+  font-weight: 650;
+  color: var(--text-2);
+}
+
+.preview-field .inv-edit-input,
+.preview-field .inv-edit-select {
+  flex: none;
+  width: 100%;
+  max-width: none;
+  height: 34px;
+  padding: 4px 8px;
+  border-color: var(--border-strong);
+  font-size: 0.86rem;
+  font-weight: 500;
+  color: var(--text);
+}
+
+.preview-field .inv-edit-input:focus,
+.preview-field .inv-edit-select:focus { border-color: var(--accent); }
+
+@media (max-width: 700px) {
+  .preview-fields:not([hidden]) { display: none; }
+  .preview-fields:not([hidden]) + .preview-review { border-top: 1px solid var(--border); }
+}
+
 .preview-amount-editor {
   display: flex;
   flex-wrap: wrap;
