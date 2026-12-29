@@ -135,7 +135,8 @@ async function main() {
   assert.equal(first.status, 200, JSON.stringify(first.data));
   assert.equal(calls[0].Status, 'DRAFT');
   assert.equal(calls[0].LineAmountTypes, 'Inclusive');
-  assert.deepEqual(calls[0].LineItems, [{ Description: 'one', AccountCode: '320', TaxType: 'INPUTY24', UnitAmount: 10.90, Quantity: 1 }]);
+  assert.deepEqual(calls[0].LineItems, [{ Description: 'one', AccountCode: '320', TaxType: 'INPUTY24', UnitAmount: 10.90, Quantity: 1,
+    Tracking: [{ Name: 'Biz Unit', Option: 'Classes' }] }]);
   assert.ok(attachmentCalls[0].includes(`/${first.data.invoiceID}/Attachments/receipts.pdf`));
   let state = (await edits()).data;
   assert.equal(state.xero['howmuch::one'].invoiceID, first.data.invoiceID);

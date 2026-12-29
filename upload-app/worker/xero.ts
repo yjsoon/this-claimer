@@ -393,6 +393,9 @@ export async function createBill(env: XeroEnv, bill: XeroBillInput): Promise<Xer
       AccountCode: l.accountCode,
       // The frontend uses the logical 'INPUTY24'; map to the tenant's actual code.
       TaxType: l.taxType === 'INPUTY24' ? inputTaxType : l.taxType,
+      // Claims are almost all class costs; the odd line is changed while
+      // reviewing the draft in Xero.
+      Tracking: [{ Name: 'Biz Unit', Option: 'Classes' }],
     })),
   };
 

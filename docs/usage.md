@@ -38,7 +38,8 @@ A full-width **Invoices** tab in the web app assembles ready-to-claim items into
 monthly DRAFT bills in Xero, as an alternative to Volopay. Items split into GST / non-GST /
 transport (line items grouped by account, sorted by date); each line's account,
 GST flag and remark are editable. **Push to Xero (draft)** creates the bill (payee
-"Soon Yin Jie", tax-inclusive), attaches the receipts (normally as one combined
+"Soon Yin Jie", tax-inclusive, every line tracked to Biz Unit "Classes"; change the
+odd line in Xero while reviewing the draft), attaches the receipts (normally as one combined
 PDF built in the browser; if that PDF is missing or over Xero's 25 MB
 attachment limit, the worker attaches up to 10 files individually or merges
 them into combined PDFs), then presents a separate **Mark checked as claimed**
