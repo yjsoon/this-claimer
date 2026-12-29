@@ -59,6 +59,17 @@ if [[ ! -f "$repo_root/upload-app/.dev.vars" ]]; then
   echo "Created upload-app/.dev.vars from its example; add credentials as needed."
 fi
 
+# CI's `playwright install --with-deps` brings Liberation Sans; without it the
+# frontend smoke's 320px header check renders in wider DejaVu Sans and fails.
+install_fonts() {
+  if fc-list | grep -q LiberationSans; then
+    return
+  fi
+  sudo apt-get update -qq
+  sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq fonts-liberation
+}
+
+run_step "Install Liberation fonts (match CI)" install_fonts
 run_step "Install scripts dependencies" npm ci --prefix "$repo_root/scripts"
 run_step "Install scripts Chromium" npm exec --prefix "$repo_root/scripts" -- playwright install chromium
 run_step "Install upload app dependencies" npm ci --prefix "$repo_root/upload-app"
