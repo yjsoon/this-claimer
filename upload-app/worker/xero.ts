@@ -291,18 +291,20 @@ export async function getExpenseAccounts(env: XeroEnv): Promise<XeroAccount[]> {
     .map((a) => ({ code: a.Code as string, name: a.Name || '', type: a.Type || '', taxType: a.TaxType }));
 }
 
-// --- Past claim bills (account history for the editor's defaults) -----------
+// --- Past claim bills (account and tax history for the editor's defaults) ---
 
 export interface XeroBillHistoryLine {
   invoiceID: string;
   date: string;
   description: string;
   accountCode: string;
+  taxType: string; // logical INPUTY24, like the editor; '' when Xero has none
 }
 
 // Line accounts on every live bill for one contact, as they stand in Xero now,
 // so changes made in Xero after a push count too. Paged reads include line items.
 export async function getBillLines(env: XeroEnv, contactName: string): Promise<XeroBillHistoryLine[]> {
+  const inputTaxType = env.XERO_INPUT_TAXTYPE || 'INPUTY24';
   const lines: XeroBillHistoryLine[] = [];
   for (let page = 1; page <= 20; page++) {
     const query = new URLSearchParams({
@@ -315,7 +317,7 @@ export async function getBillLines(env: XeroEnv, contactName: string): Promise<X
     if (!res.ok) throw new Error(`Xero /Invoices ${res.status}: ${(await res.text()).slice(0, 200)}`);
     const data = (await res.json()) as { Invoices?: Array<{
       InvoiceID?: string; DateString?: string;
-      LineItems?: Array<{ Description?: string; AccountCode?: string }>;
+      LineItems?: Array<{ Description?: string; AccountCode?: string; TaxType?: string }>;
     }> };
     const invoices = data.Invoices || [];
     invoices.forEach((invoice) => (invoice.LineItems || []).forEach((line) => {
@@ -325,6 +327,7 @@ export async function getBillLines(env: XeroEnv, contactName: string): Promise<X
         date: (invoice.DateString || '').slice(0, 10),
         description: line.Description,
         accountCode: line.AccountCode,
+        taxType: line.TaxType === inputTaxType ? 'INPUTY24' : line.TaxType || '',
       });
     }));
     if (invoices.length < 100) break;

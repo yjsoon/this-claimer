@@ -76,7 +76,7 @@ global.fetch = async (url, init) => {
       const page = Number(query.get('page'));
       const count = page === 1 ? 100 : page === 2 ? 1 : 0;
       return Response.json({ Invoices: Array.from({ length: count }, (_, i) => ({ InvoiceID: `old-${page}-${i}`, DateString: '2026-05-01T00:00:00',
-        LineItems: [{ Description: `Line ${page}-${i}`, AccountCode: '420' }, { Description: '', AccountCode: '463' }] })) });
+        LineItems: [{ Description: `Line ${page}-${i}`, AccountCode: '420', TaxType: page === 2 ? 'TAX-IN-9' : 'NRINPUT' }, { Description: '', AccountCode: '463' }] })) });
     }
     assert.ok(url.endsWith('/Invoices?summarizeErrors=false'), `unexpected Xero URL ${url}`);
     const body = JSON.parse(init.body);
@@ -119,10 +119,14 @@ const push = (lines, reference = 'Selected', extra = {}) => api('/xero/invoices/
 const edits = () => api('/receipt/shared.pdf/invoice-edits', undefined, 'GET');
 async function main() {
   // Past bill lines page through Xero and skip lines with no description.
+  env.XERO_INPUT_TAXTYPE = 'TAX-IN-9';
   const history = await api('/xero/bill-lines', undefined, 'GET');
+  delete env.XERO_INPUT_TAXTYPE;
   assert.equal(history.status, 200);
   assert.equal(history.data.lines.length, 101);
-  assert.deepEqual(history.data.lines[100], { invoiceID: 'old-2-0', date: '2026-05-01', description: 'Line 2-0', accountCode: '420' });
+  assert.deepEqual(history.data.lines[100], { invoiceID: 'old-2-0', date: '2026-05-01', description: 'Line 2-0', accountCode: '420', taxType: 'INPUTY24' },
+    "the organisation's own standard-rated code reads back as INPUTY24");
+  assert.equal(history.data.lines[0].taxType, 'NRINPUT');
 
   await bucket.put('shared.pdf', '%PDF-1.4');
   assert.equal((await push([])).status, 400);

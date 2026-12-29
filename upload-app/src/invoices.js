@@ -15,7 +15,9 @@ import {
   getReceiptDisplayName,
   getComparableReceiptAmounts,
 } from './lib/match.js';
-import { accountExamples, buildAccountModel, guessAccountCode, lineGuessText } from './lib/account-guess.js';
+import {
+  accountExamples, buildGuessModel, guessAccountCode, learnedTaxType, lineGuessText, taxExamples,
+} from './lib/account-guess.js';
 import { openPreview, closePreview } from './lib/preview.js?v=20261229-preview-fields';
 import { clearSelection, getClaimsBackend, loadReceipts, loadYnabTodos, setOnReadyClaimsChange } from './claims.js?v=20261229-preview-fields';
 
@@ -612,7 +614,8 @@ function buildInvoiceLines() {
   }
 
   const claimsById = new Map(claimsData.map((claim) => [claim.id, claim]));
-  const accountModel = buildAccountModel(accountExamples(receiptsData, xeroBillLines || []));
+  const accountModel = buildGuessModel(accountExamples(receiptsData, xeroBillLines || []));
+  const taxModel = buildGuessModel(taxExamples(receiptsData, xeroBillLines || []));
   const lines = [];
 
   receiptsData.forEach((receipt) => {
@@ -643,6 +646,10 @@ function buildInvoiceLines() {
       }
 
       const claimsBackend = linkedBackend === 'howmuch' ? 'howmuch' : 'ynab';
+      const guessText = lineGuessText({ vendor: receipt.taggedVendor, payee, description, purpose: receipt.taggedPurpose });
+      const receiptShowsGst = receipt.taggedGstShown === true;
+      const taxType = learnedTaxType(taxModel, guessText, { currency, receiptShowsGst })
+        || deriveTaxType({ gstShown: receiptShowsGst, currency });
       lines.push({
         id: `${claimsBackend}::${receipt.key}::${claimId}`,
         receiptKey: receipt.key,
@@ -664,16 +671,9 @@ function buildInvoiceLines() {
         currency,
         fxEstimate: isFxEstimate(claim, currency),
         amount: Number.isFinite(amount) ? Number(amount) : 0,
-        accountCode: guessAccountCode(
-          lineGuessText({ vendor: receipt.taggedVendor, payee, description, purpose: receipt.taggedPurpose }),
-          accountModel,
-          currency,
-        ),
-        gstShown: receipt.taggedGstShown === true,
-        taxType: deriveTaxType({
-          gstShown: receipt.taggedGstShown === true,
-          currency,
-        }),
+        accountCode: guessAccountCode(guessText, accountModel, currency),
+        gstShown: taxType === 'INPUTY24',
+        taxType,
         remark: defaultForeignCurrencyRemark(receipt),
       });
       lines[lines.length - 1].sourceSnapshot = lineReviewSnapshot(lines[lines.length - 1]);
@@ -2518,8 +2518,8 @@ async function loadXeroMeta() {
   }
 }
 
-// Past claim bills teach the default accounts. Read once per page load: new
-// bills only hold lines that have left the editor.
+// Past claim bills teach the default accounts and tax codes. Read once per
+// page load: new bills only hold lines that have left the editor.
 async function loadXeroBillLines() {
   if (xeroBillLines) return;
   try {

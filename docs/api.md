@@ -13,7 +13,7 @@ All endpoints require the `X-Auth-Token` header, except the OAuth redirect targe
 - `POST /receipt/:key/tag-amount` - Run amount tagging for one receipt
 - `POST /amount-tags/pending?limit=3` - Tag a batch of pending receipts
 - `GET /agent/unclaimed-expenditures?backend=howmuch|ynab` - Agent report of TODO claims without linked receipts (HowMuch is the default)
-- `POST /xero/connect` · `GET /xero/callback` · `GET /xero/status` · `POST /xero/disconnect` · `GET /xero/meta` · `GET /xero/bill-lines` (past claim-bill line accounts, which teach default accounts) · `POST /xero/invoices/push` - Xero integration for the Invoices tab (see [usage](usage.md#xero-invoices))
+- `POST /xero/connect` · `GET /xero/callback` · `GET /xero/status` · `POST /xero/disconnect` · `GET /xero/meta` · `GET /xero/bill-lines` (past claim-bill line accounts and tax codes, which teach default accounts and tax codes) · `POST /xero/invoices/push` - Xero integration for the Invoices tab (see [usage](usage.md#xero-invoices))
 
 `GET /agent/unclaimed-expenditures` accepts an optional `since_date=YYYY-MM-DD` query param and returns:
 - `summary` - counts for TODO claims, missing receipt claims, linked claims, and unlinked receipts
