@@ -517,7 +517,7 @@ async function main() {
     throw new Error('pending metadata must not appear as a status chip');
   }
   const meta = await page.locator('.invoice-section[data-bucket="nongst"] .invoice-section-meta').textContent();
-  if (!meta.includes('1 bill lines') || !meta.includes('0/1 reviewed') || /in Xero/i.test(meta)) {
+  if (!meta.includes('1 bill line ·') || !meta.includes('0/1 reviewed') || /in Xero/i.test(meta)) {
     throw new Error(`unexpected invoice meta: ${meta}`);
   }
   page.once('dialog', (dialog) => dialog.accept());
@@ -963,7 +963,13 @@ async function main() {
     localStorage.setItem('claim_manager_auth', 'test');
     localStorage.setItem('claim_manager_remember', 'true');
   });
-  await setupMockApi(desktopPage);
+  const desktopMemo = 'ANTHROPIC CLAUDE TEAM – December workshop licences';
+  await setupMockApi(desktopPage, {
+    todos: [
+      { ...todos[0], description: desktopMemo },
+      { ...todos[1], description: 'InternationalDesignConferenceRegistrationForTeachers2026' },
+    ],
+  });
   await desktopPage.goto(`http://127.0.0.1:${port}/invoices`, { waitUntil: 'networkidle' });
   const invoiceContainerWidth = await desktopPage.locator('.container').evaluate((element) => element.getBoundingClientRect().width);
   assert.equal(invoiceContainerWidth, 1240, 'Invoices should use the shared desktop container width');
@@ -986,10 +992,35 @@ async function main() {
   const desktopEditLayout = await rowLayout();
   assert.ok(Math.abs(desktopViewLayout.height - desktopEditLayout.height) <= 1, 'Memo editing should not change row height');
   assert.deepEqual(desktopEditLayout.cells, desktopViewLayout.cells, 'Memo editing should not move or resize invoice columns');
+  const memoInput = desktopRow.locator('.inv-edit-input');
+  assert.equal(await memoInput.inputValue(), desktopMemo);
+  assert.ok(await memoInput.evaluate(el => el.scrollWidth <= el.clientWidth && el.scrollHeight <= el.clientHeight),
+    'A full invoice memo should be visible while editing, without scrolling');
   await desktopPage.keyboard.press('Escape');
+  await desktopPage.setViewportSize({ width: 1024, height: 768 });
+  for (const field of ['description', 'remark', 'date', 'amount']) {
+    const cell = desktopRow.locator(`[data-field="${field}"]`);
+    const isText = field === 'description' || field === 'remark';
+    if (isText) await cell.dblclick();
+    else await cell.click();
+    const { width, clipped } = await cell.evaluate(el => {
+      const wrap = el.closest('.invoice-section-table-wrap');
+      return { width: el.querySelector('.inv-edit-input').clientWidth, clipped: wrap.scrollWidth > wrap.clientWidth };
+    });
+    assert.ok(width >= (isText ? 300 : 120) && !clipped, `${field} editor squeezed or clipped at 1024px: ${width}px`);
+    await cell.locator('.inv-edit-cancel').click();
+  }
+  const desktopAmount = desktopRow.locator('[data-field="amount"]');
+  const originalAmount = await desktopAmount.innerText();
+  await desktopAmount.click();
+  await desktopAmount.locator('input').fill('');
+  await desktopPage.keyboard.press('Enter');
+  assert.ok(await desktopAmount.locator('input').isVisible(), 'a blank amount must not silently save as zero');
+  await desktopPage.keyboard.press('Escape');
+  assert.equal(await desktopAmount.innerText(), originalAmount);
   for (const width of [1600, 1024, 390]) {
     await desktopPage.setViewportSize({ width, height: 900 });
-    for (const field of ['section', 'taxType']) {
+    for (const field of ['accountCode', 'section', 'taxType']) {
       const cell = desktopRow.locator(`[data-field="${field}"]`);
       await cell.click();
       const bounds = await cell.evaluate((element) => {
@@ -1006,6 +1037,24 @@ async function main() {
   await desktopPage.locator('#navClaims').click();
   const claimsContainerWidth = await desktopPage.locator('.container').evaluate((element) => element.getBoundingClientRect().width);
   assert.equal(claimsContainerWidth, 1240, 'Claims should share the same desktop width as Invoices so the layout does not jump between tabs');
+  const longClaim = desktopPage.locator('.todo-item[data-claim-id="claim-2"]');
+  assert.ok(await longClaim.locator('.todo-payee').evaluate(el => el.scrollWidth <= el.clientWidth),
+    'a long claim must not overlap its date and amount');
+  await desktopPage.locator('#findMatchesBtn').click();
+  await desktopPage.locator('.match-change-btn').click();
+  const selectedReceipt = desktopPage.locator('#receiptList li[data-key="receipt-1.pdf"]');
+  assert.ok(await selectedReceipt.evaluate(el => el.getBoundingClientRect().bottom <= document.getElementById('linkingDock').getBoundingClientRect().top),
+    'Change should show the suggested receipt above the linking bar');
+  assert.ok(await longClaim.locator('.claim-link-btn').isDisabled(), 'starting the same link again would erase the selection');
+  const receiptCheck = selectedReceipt.getByRole('checkbox');
+  assert.ok(await receiptCheck.isChecked());
+  await receiptCheck.press('Space');
+  assert.ok(await desktopPage.locator('#confirmSelection').isDisabled());
+  await desktopPage.locator('#cancelSelection').click();
+  await selectedReceipt.locator('.link-btn').click();
+  await longClaim.locator('.claim-link-btn').click();
+  assert.ok(await selectedReceipt.locator('.link-btn').isDisabled());
+  assert.ok(await desktopPage.locator('#confirmSelection').isEnabled());
 
   const shortPage = await browser.newPage({ viewport: { width: 568, height: 390 } });
   await shortPage.addInitScript(() => {
@@ -1105,9 +1154,15 @@ async function main() {
   await navigationPage.keyboard.press('ArrowLeft');
   assert.equal(await navigationPage.locator('#previewFilename').textContent(), firstFilename);
   assert.equal(await navigationPage.locator('#previewReviewBtn').getAttribute('aria-pressed'), 'false');
+  await navigationPage.locator('#previewClose').press('Enter');
+  assert.equal(await navigationPage.locator('#previewOverlay.active').count(), 0, 'Enter on Close must close the preview');
+  assert.equal(await previewRows.first().locator('.inv-review-btn').getAttribute('aria-pressed'), 'false', 'closing must not review the line');
+  await previewRows.first().locator('.inv-preview-btn').click();
   await navigationPage.keyboard.press('Escape');
+  assert.equal(await previewRows.first().locator('.inv-preview-btn:focus').count(), 1, 'Escape returns focus to the opener');
   await navigationPage.keyboard.press('Enter');
-  assert.equal(await previewRows.first().locator('.inv-review-btn').getAttribute('aria-pressed'), 'false', 'closed preview shortcuts must be inactive');
+  assert.equal(await previewRows.first().locator('.inv-review-btn').getAttribute('aria-pressed'), 'false', 'reopening must not review the line');
+  await navigationPage.keyboard.press('Escape');
 
   await previewRows.last().locator('.inv-review-btn').click();
   await previewRows.first().locator('.inv-preview-btn').click();
@@ -1285,10 +1340,10 @@ async function main() {
   assert.match(await foodRow(other).innerText(), /S\$219\.30/);
   assert.equal(await other.evaluate(id => JSON.parse(localStorage.getItem('claim_manager_invoice_edits'))[id].taxType, foodLineId), 'INPUTY24', 'old local edits remain backed up, but do not beat shared overrides');
   await foodRow(mac).locator('.inv-description-remark').dblclick();
-  await foodRow(mac).locator('input').fill('Shared platform-fee exception');
+  await foodRow(mac).getByLabel('Remark').fill('Shared platform-fee exception');
   await Promise.all([
     mac.waitForResponse(r => r.url().endsWith('/invoice-edits') && r.status() === 200),
-    foodRow(mac).locator('input').press('Enter'),
+    foodRow(mac).getByLabel('Remark').press('Enter'),
   ]);
   await other.reload({ waitUntil: 'networkidle' });
   assert.match(await foodRow(other).innerText(), /Shared platform-fee exception/);
@@ -1304,7 +1359,7 @@ async function main() {
     const cell = foodRow(mac).locator(`[data-field="${field}"]`);
     if (field === 'description' || field === 'remark') await cell.dblclick();
     else await cell.click();
-    await cell.locator('input').press('Enter');
+    await cell.locator('.inv-edit-input').press('Enter');
   }
   for (const field of ['accountCode', 'taxType']) {
     await foodRow(mac).locator(`[data-field="${field}"]`).click();
@@ -1490,12 +1545,12 @@ async function main() {
   });
   foodState.failInvoiceClaimId = 'food-claim';
   await firstRow.locator('.inv-description-remark').dblclick();
-  await firstRow.locator('input').fill('Failed first-line edit');
-  await firstRow.locator('input').press('Enter');
+  await firstRow.getByLabel('Remark').fill('Failed first-line edit');
+  await firstRow.getByLabel('Remark').press('Enter');
   await saveStarted;
   await siblingRow.locator('.inv-description-remark').dblclick();
-  await siblingRow.locator('input').fill('Keep sibling edit');
-  await siblingRow.locator('input').press('Enter');
+  await siblingRow.getByLabel('Remark').fill('Keep sibling edit');
+  await siblingRow.getByLabel('Remark').press('Enter');
   const siblingSaved = mac.waitForResponse(r => r.url().endsWith('/invoice-edits') && r.request().postDataJSON().claimId === 'food-sibling' && r.status() === 200, { timeout: 5000 });
   releaseSave();
   await siblingSaved;
@@ -1511,12 +1566,12 @@ async function main() {
     };
   });
   await firstRow.locator('.inv-description-remark').dblclick();
-  await firstRow.locator('input').fill('Stale first edit');
-  await firstRow.locator('input').press('Enter');
+  await firstRow.getByLabel('Remark').fill('Stale first edit');
+  await firstRow.getByLabel('Remark').press('Enter');
   await conflictStarted;
   await siblingRow.locator('.inv-description-remark').dblclick();
-  await siblingRow.locator('input').fill('Stale sibling edit');
-  await siblingRow.locator('input').press('Enter');
+  await siblingRow.getByLabel('Remark').fill('Stale sibling edit');
+  await siblingRow.getByLabel('Remark').press('Enter');
   food.invoiceEdits = { revision: '200', lines: {
     'howmuch::food-claim': { section: 'nongst', remark: 'Agent first decision' },
     'howmuch::food-sibling': { section: 'nongst', remark: 'Agent sibling decision' },
@@ -1540,8 +1595,8 @@ async function main() {
   const siblingInvalidated = mac.waitForResponse(r => r.url().endsWith('/invoice-edits')
     && r.request().postDataJSON().claimId === 'food-sibling' && r.status() === 200, { timeout: 5000 });
   await firstRow.locator('.inv-description-remark').dblclick();
-  await firstRow.locator('input').fill('Conflicting edit triggers rebuild');
-  await firstRow.locator('input').press('Enter');
+  await firstRow.getByLabel('Remark').fill('Conflicting edit triggers rebuild');
+  await firstRow.getByLabel('Remark').press('Enter');
   await siblingInvalidated;
   assert.equal(food.invoiceEdits.lines['howmuch::food-sibling'].reviewed, false,
     'review invalidation queued by a conflict rebuild must reach shared storage');
@@ -1597,6 +1652,13 @@ async function main() {
   assert.deepEqual(subsetBills[0].lineItems.map(item => [item.ynabClaimId, item.amount, item.taxType]), [['subset-a', 10.90, 'INPUTY24']]);
   assert.ok(subsetBills[0].lineItems[0].description.includes('Receipt: p. 1'));
   assert.equal((await require('pdf-lib').PDFDocument.load(Buffer.from(subsetBills[0].receiptPdf.base64, 'base64'))).getPageCount(), 1);
+  const draftClaim = subsetPage.locator('[data-action="mark-checked-claimed"]');
+  await subsetRow('subset-a').getByText('Draft pushed', { exact: true }).waitFor();
+  await subsetRow('subset-a').locator('.inv-review-btn').click();
+  assert.ok(await draftClaim.isDisabled(), 'removing the last review must disable claiming this draft');
+  await subsetRow('subset-a').locator('.inv-review-btn').click();
+  assert.ok(await draftClaim.isEnabled());
+  assert.match(await draftClaim.textContent(), /\(1\)/);
   await subsetPage.getByRole('button', { name: 'Start new draft', exact: true }).click({ timeout: 3000 });
   assert.equal(subsetBills.length, 1, 'starting a draft must not send anything');
   assert.equal(await subsetPage.locator('.inv-review-btn:focus').count(), 1, 'restart must focus a remaining review control');
@@ -1745,7 +1807,7 @@ async function main() {
   badgePage.once('dialog', async dialog => { subsetSummary = dialog.message(); await dialog.dismiss(); });
   await badgePush.click();
   assert.ok(subsetSummary.includes('1 line · S$16.00'), 'confirmation must total only the checked subset');
-  assert.ok(subsetSummary.includes('2 unchecked'), 'confirmation must explicitly leave unchecked lines for later');
+  assert.ok(subsetSummary.includes('2 unreviewed'), 'confirmation must explicitly leave unreviewed lines for later');
   await secondClaimRow.locator('.inv-review-btn').click();
   await readyRow.locator('.inv-review-btn').click();
   let pushSummary = '';
@@ -1866,7 +1928,7 @@ async function main() {
   await securityRow.waitFor();
   assert.ok((await securityRow.getAttribute('data-id')).endsWith(attack));
   await securityRow.locator('[data-field="description"]').dblclick();
-  assert.equal(await securityRow.locator('input').inputValue(), attack);
+  assert.equal(await securityRow.getByLabel('Memo', { exact: true }).inputValue(), attack);
   assert.equal(await securityPage.locator('[onmouseover], [onfocus]').count(), 0);
   assert.equal(await securityPage.evaluate(() => window.securityFailure), undefined);
   await securityPage.keyboard.press('Escape');

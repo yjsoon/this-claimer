@@ -1,6 +1,7 @@
 import { API_BASE } from './constants.js';
 import { authHeaders, escapeHtml, placeStatus } from './core.js';
 
+const page = document.querySelector('.container');
 const previewOverlay = document.getElementById('previewOverlay');
 const previewBackdrop = previewOverlay.querySelector('.preview-backdrop');
 const previewClose = document.getElementById('previewClose');
@@ -18,6 +19,7 @@ const previewAmountCurrency = document.getElementById('previewAmountCurrency');
 const previewAmountFx = document.getElementById('previewAmountFx');
 const previewHistoryBtn = document.getElementById('previewHistoryBtn');
 const previewHistory = document.getElementById('previewHistory');
+let previewOpener = null;
 let previewKey = '';
 let previewReviewAction = null;
 let previewNavigateAction = null;
@@ -155,6 +157,7 @@ export async function openPreview(key, displayName, { amount = 0, fxEstimate = f
   previewKey = key;
   setHistoryOpen(false);
   previewFilename.textContent = displayName;
+  previewFilename.title = displayName;
   previewSpinner.classList.add('loading');
   previewReviewAction = typeof onReview === 'function' ? onReview : null;
   previewNavigateAction = typeof onNavigate === 'function' ? onNavigate : null;
@@ -170,10 +173,12 @@ export async function openPreview(key, displayName, { amount = 0, fxEstimate = f
   updatePreviewConfirm(hasNext);
   previewReview.hidden = !previewReviewAction;
   previewOverlay.classList.toggle('has-review-action', Boolean(previewReviewAction));
+  if (!previewOverlay.classList.contains('active')) previewOpener = document.activeElement;
+  page.inert = true;
   previewOverlay.classList.add('active');
   document.body.style.overflow = 'hidden';
-  // Keep keyboard input in the dialog rather than on the invoice row or PDF viewer.
-  previewClose.focus({ preventScroll: true });
+  // Enter toggles review in the dialog, but activates a focused button.
+  previewOverlay.focus({ preventScroll: true });
 
   const url = `${API_BASE}/receipt/${encodeURIComponent(key)}`;
   const isPdf = key.toLowerCase().endsWith('.pdf');
@@ -221,6 +226,9 @@ export function closePreview() {
   previewOverlay.classList.remove('has-review-action');
   previewSpinner.classList.remove('loading');
   document.body.style.overflow = '';
+  page.inert = false;
+  previewOpener?.focus({ preventScroll: true });
+  previewOpener = null;
   previewReviewAction = null;
   previewNavigateAction = null;
   previewAmountAction = null;
@@ -251,7 +259,7 @@ export function initPreview() {
     e.preventDefault();
     e.stopPropagation();
     if (e.key === 'Escape') previewAmountInput.value = previewAmountValue.toFixed(2);
-    if (e.key === 'Escape' || commitPreviewAmount()) previewClose.focus({ preventScroll: true });
+    if (e.key === 'Escape' || commitPreviewAmount()) previewOverlay.focus({ preventScroll: true });
   });
   previewReviewBtn.addEventListener('click', (e) => {
     if (!previewReviewAction || e.detail > 1 || !commitPreviewAmount()) return;
@@ -266,7 +274,7 @@ export function initPreview() {
     }
     if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey || e.isComposing) return;
     if (e.target.closest('input, textarea, select, [contenteditable="true"]')) return;
-    if (e.key === 'Enter' && e.target.closest('.preview-nav')) return;
+    if (e.key === 'Enter' && e.target.closest('button, a')) return;
     if (e.key === 'Enter' && previewReviewAction) {
       e.preventDefault();
       if (e.repeat || !commitPreviewAmount()) return;

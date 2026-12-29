@@ -347,7 +347,8 @@ h2 > span {
   flex-shrink: 0;
 }
 
-.link-btn:hover {
+.link-btn:hover,
+.link-btn:disabled {
   background: var(--accent-soft);
   border-color: transparent;
   color: var(--accent);
@@ -749,6 +750,16 @@ select {
   --status-reserve: calc(6px + var(--status-line) + 8px);
 }
 
+/* Leave keyboard focus clear of the sticky header, status and linking bar. */
+@media (min-width: 701px) {
+  html { scroll-padding-top: calc(60px + var(--status-reserve)); }
+  html:has(body.selecting) { scroll-padding-bottom: 160px; }
+}
+
+@media (min-width: 701px) and (max-width: 1000px) {
+  html { scroll-padding-top: calc(90px + var(--status-reserve)); }
+}
+
 .status-slot {
   position: absolute;
   top: 100%;
@@ -1093,7 +1104,7 @@ select {
     align-items: center;
   }
 
-  .match-review-claim { grid-area: claim; }
+  .match-review-claim { grid-area: claim; overflow-wrap: anywhere; }
   .match-review-arrow { grid-area: arrow; margin: 0; }
   .match-review-receipt { grid-area: receipt; margin: 0; }
   .match-review-meta { grid-area: meta; margin-top: 2px; }
@@ -1428,7 +1439,9 @@ select {
 }
 
 .receipt-date {
-  cursor: pointer;
+  border: 0;
+  background: none;
+  padding: 0;
   /* Dotted underline signals the date is editable */
   text-decoration: underline dotted;
   text-decoration-color: var(--border-strong);
@@ -1449,6 +1462,13 @@ select {
   letter-spacing: -0.01em;
 }
 
+.receipt-surcharge {
+  display: block;
+  font-size: var(--font-size-meta);
+  font-weight: 500;
+  color: var(--text-2);
+}
+
 .todo-actions,
 .receipt-actions {
   display: flex;
@@ -1462,11 +1482,37 @@ select {
   margin: 0;
 }
 
+@media (min-width: 701px) {
+  .todo-content,
+  .linking-context-text,
+  .action-bar #actionText { overflow-wrap: anywhere; }
+}
+
+/* Leave room for the filename even when a receipt has two SGD estimates. */
+@media (min-width: 1181px) {
+  .receipt-actions {
+    display: grid;
+    grid-template-columns: auto auto;
+  }
+
+  .receipt-meta {
+    grid-column: 1 / -1;
+    flex-direction: row;
+    justify-content: flex-end;
+    align-items: baseline;
+    flex-wrap: wrap;
+    gap: 2px 8px;
+    text-align: right;
+    contain: inline-size;
+  }
+}
+
 /* Selection circle keeps its space even before linking starts, so ticking a
    row does not slide the Link and Delete controls out from under the cursor. */
 .select-indicator {
   width: 22px;
   height: 22px;
+  padding: 0;
   border: 2px solid transparent;
   border-radius: 999px;
   background: transparent;
@@ -1475,7 +1521,6 @@ select {
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  pointer-events: none;
   visibility: hidden;
 }
 
@@ -1647,6 +1692,7 @@ select {
   display: flex;
   flex-direction: column;
   gap: 2px;
+  overflow-wrap: anywhere;
 }
 
 .linked-pair-title {
@@ -1654,26 +1700,17 @@ select {
   font-weight: 600;
   color: var(--text);
   line-height: 1.3;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .linked-pair-sub {
   font-size: var(--font-size-body);
   color: var(--text-2);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .linked-pair-meta {
   font-size: var(--font-size-meta);
   color: var(--text-3);
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
 .linked-pair-connector {
@@ -1913,6 +1950,7 @@ body.selecting .claims-view {
 .preview-overlay.active {
   opacity: 1;
   visibility: visible;
+  transition-property: opacity;
 }
 
 .preview-backdrop {
@@ -2025,8 +2063,7 @@ body.selecting .claims-view {
   display: flex;
   align-items: center;
   justify-content: center;
-  min-height: 300px;
-  max-height: calc(90vh - 80px);
+  min-height: 0;
   background: var(--surface-3);
   overflow: auto;
 }
@@ -2050,7 +2087,7 @@ body.selecting .claims-view {
 
 .preview-image {
   max-width: 100%;
-  max-height: calc(90vh - 80px);
+  max-height: 100%;
   object-fit: contain;
   display: none;
 }
@@ -2061,7 +2098,7 @@ body.selecting .claims-view {
 
 .preview-pdf {
   width: 100%;
-  height: calc(90vh - 80px);
+  height: 100%;
   border: none;
   display: none;
   background: #fff;
@@ -2141,27 +2178,21 @@ body.selecting .claims-view {
   box-shadow: inset 0 0 0 2px var(--success);
 }
 
-.preview-overlay.has-review-action .preview-content,
-.preview-overlay.has-review-action .preview-image {
-  min-height: 0;
-  max-height: calc(90vh - 141px);
-}
-
 /* One size while a receipt loads and from one receipt to the next, so
    Previous, Next, Close and Confirm stay where they are. Phones are already
    full screen. */
 @media (min-width: 701px) {
-  .preview-content {
-    min-height: calc(90vh - 80px);
-  }
+  .preview-container { height: 90vh; }
+  .preview-header { min-height: 66px; }
 
-  .preview-overlay.has-review-action .preview-content {
-    min-height: calc(90vh - 141px);
+  .preview-filename {
+    white-space: normal;
+    overflow-wrap: anywhere;
+    line-height: 1.4;
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
   }
-}
-
-.preview-overlay.has-review-action .preview-pdf {
-  height: calc(90vh - 141px);
 }
 
 /* ---------- Invoices view ---------------------------------------------- */
@@ -2382,31 +2413,30 @@ body.selecting .claims-view {
 .invoice-section-table-wrap {
   overflow-x: auto;
   max-width: 100%;
-  /* Below 1180px the columns keep their widths and this section scrolls, so
-     Memo does not collapse into Account. The scroll stays inside the section. */
+  /* Keep scrolling inside the section below laptop width. */
   contain: inline-size;
 }
 
 .invoice-doc-table {
+  --source-col: 132px;
+  --account-col: 138px;
+  --type-col: 92px;
+  --tax-col: 126px;
   width: 100%;
-  /* 1079px is this section's inner width at a 1180px window once a classic
-     15px scrollbar is in the way. Overlay scrollbars have room to spare. */
-  min-width: 1079px;
+  min-width: 920px;
   table-layout: fixed;
   border-collapse: collapse;
   font-size: 0.86rem;
 }
 
-/* Wide enough for Preview and Review side by side; Unlink and the source wrap
-   under them. Account gives up the width Memo needs, and the account name wraps. */
-.invoice-doc-table .col-actions { width: 212px; text-align: left; }
-.invoice-doc-table .col-date { width: 104px; }
-.invoice-doc-table .col-payee { width: 140px; }
-.invoice-doc-table .col-memo { width: 168px; }
-.invoice-doc-table .col-account { width: 104px; }
-.invoice-doc-table .col-type { width: 116px; }
-.invoice-doc-table .col-tax { width: 135px; }
-.invoice-doc-table .col-amount { width: 100px; }
+/* Give Memo all spare width. The editors below use these same column edges. */
+.invoice-doc-table .col-actions { width: 216px; text-align: left; }
+.invoice-doc-table .col-date { width: 100px; }
+.invoice-doc-table .col-payee { width: var(--source-col); }
+.invoice-doc-table .col-account { width: var(--account-col); }
+.invoice-doc-table .col-type { width: var(--type-col); }
+.invoice-doc-table .col-tax { width: var(--tax-col); }
+.invoice-doc-table .col-amount { width: 104px; }
 
 .invoice-doc-table th,
 .invoice-doc-table td {
@@ -2567,7 +2597,6 @@ body.selecting .claims-view {
 .inv-edit-select {
   flex: 1;
   min-width: 0;
-  /* Inline edits must not change the row height, so they stay one text line tall */
   min-height: 0;
   height: 24px;
   padding: 1px 6px;
@@ -2611,6 +2640,111 @@ body.selecting .claims-view {
   color: var(--text-2);
 }
 
+@media (min-width: 701px) {
+  .inv-edit-hint {
+    display: inline-block;
+    margin-left: 4px;
+    font-weight: 400;
+    text-transform: none;
+    letter-spacing: normal;
+  }
+
+  .inv-cell-payee,
+  .inv-cell-account,
+  .inv-description-memo,
+  .inv-description-remark,
+  .inv-tax-name {
+    overflow-wrap: anywhere;
+    white-space: normal;
+  }
+
+  .inv-description-memo,
+  .inv-description-remark {
+    position: static;
+    overflow: visible;
+    border-radius: 4px;
+    color: var(--text-2);
+  }
+
+  .inv-description-memo {
+    font-size: 0.86rem;
+    color: var(--text);
+  }
+
+  .inv-cell-memo {
+    position: relative;
+  }
+
+  .inv-cell-memo .inv-cell-editable:not(.is-editing):hover {
+    background: var(--accent-soft);
+    box-shadow: 0 0 0 3px var(--accent-soft);
+  }
+
+  /* Borrow whole neighbouring cells for just this row. The original text
+     still sizes the row, and the editor stays inside the scrolling table. */
+  .inv-edit-wrap {
+    position: absolute;
+    z-index: 1;
+    inset: 0;
+    gap: 8px;
+    padding: 6px 8px;
+    background: var(--surface);
+    border-radius: var(--radius);
+    box-shadow: inset 0 0 0 1px var(--border-strong), var(--shadow-sm);
+  }
+
+  .inv-cell-memo .inv-edit-wrap {
+    left: calc(-1 * var(--source-col));
+    right: calc(-1 * (var(--account-col) + var(--type-col)));
+  }
+
+  .inv-cell-date .inv-edit-wrap { right: calc(-1 * var(--source-col)); }
+  .inv-cell-amount .inv-edit-wrap { left: calc(-1 * var(--tax-col)); }
+
+  .inv-edit-label {
+    font-weight: 600;
+    font-size: var(--font-size-body);
+    color: var(--text-2);
+  }
+
+  .inv-edit-actions {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .inv-edit-confirm,
+  .inv-edit-cancel { height: 28px; }
+
+  .inv-edit-wrap .inv-edit-input {
+    height: 34px;
+    font-size: 0.88rem;
+  }
+
+  .inv-edit-wrap textarea.inv-edit-input {
+    height: 100%;
+    min-height: 60px;
+    max-height: 9em;
+    resize: none;
+    padding: 7px 9px;
+    line-height: 1.45;
+  }
+
+  /* Keep the full wrapped value visible, not the native select's clipped line. */
+  .inv-cell-text + .inv-edit-select {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
+  }
+
+  .inv-cell-editable.is-editing > .inv-cell-text {
+    background: var(--accent-soft);
+    outline: 2px solid var(--accent);
+  }
+}
+
 /* Row action buttons */
 .inv-row-actions {
   display: inline-flex;
@@ -2618,19 +2752,21 @@ body.selecting .claims-view {
   gap: 4px;
 }
 
-/* Table layout: the buttons, the source and the draft link share one wrapping
-   run, so the second line holds Unlink and the source instead of adding a third. */
+/* Keep Preview and Review together even when the action reads Reviewed. */
 @media (min-width: 701px) {
   .inv-action-stack {
-    flex-direction: row;
-    flex-wrap: wrap;
+    display: grid;
+    grid-template-columns: 0.95fr 1.05fr;
     align-items: center;
-    gap: 4px 6px;
+    gap: 4px;
   }
 
-  .inv-row-actions {
-    display: contents;
+  .inv-row-actions { display: contents; }
+  .inv-row-actions button {
+    min-width: 0;
+    padding-inline: 3px;
   }
+  .inv-action-stack > .inv-source-link:not(.inv-source-label) { grid-column: 1 / -1; }
 }
 
 .inv-preview-btn,
@@ -2641,6 +2777,22 @@ body.selecting .claims-view {
 
 .inv-review-btn {
   min-width: 104px;
+}
+
+@media (min-width: 701px) and (max-width: 1179px) {
+  .invoice-doc-table {
+    --source-col: 118px;
+    --account-col: 110px;
+    --type-col: 80px;
+    --tax-col: 112px;
+    font-size: 0.8rem;
+  }
+
+  .invoice-doc-table .col-actions { width: 188px; }
+  .invoice-doc-table .col-date { width: 92px; }
+  .invoice-doc-table .col-amount { width: 98px; }
+  .invoice-doc-table :is(th, td) { padding-inline: 5px; }
+  .inv-edit-wrap { gap: 6px; padding-inline: 6px; }
 }
 
 .inv-preview-btn:hover {
@@ -2812,6 +2964,7 @@ body.selecting .claims-view {
 }
 
 .invoice-doc-note {
+  flex-basis: 100%;
   color: var(--text-3);
   font-size: 0.8rem;
   margin-left: 4px;
@@ -3142,14 +3295,6 @@ body.selecting .claims-view {
 
   .linked-pair-connector {
     display: none;
-  }
-
-  .linked-pair-title,
-  .linked-pair-sub,
-  .linked-pair-meta {
-    white-space: normal;
-    overflow: visible;
-    text-overflow: unset;
   }
 
   .linking-dock {
@@ -4012,6 +4157,11 @@ a.receipt-source-tag:hover {
 .gmail-input {
   width: 100%;
   font-size: 0.9rem;
+}
+
+@media (min-width: 701px) {
+  .gmail-setup-fields { grid-template-columns: minmax(0, 1fr); }
+  .gmail-input { font-weight: 400; }
 }
 
 .gmail-setup-note {

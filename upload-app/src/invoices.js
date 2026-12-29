@@ -734,21 +734,36 @@ function bucketReviewState(bucket) {
 
 function invoicePushNote(bucket) {
   const { pushable, reviewedCount } = bucketReviewState(bucket);
-  if (pushable.length === 0) return 'All lines already pushed. Mark checked lines claimed after checking the draft.';
-  if (!reviewedCount) return 'Check at least one line to push a draft. Unchecked lines stay here for later.';
+  if (pushable.length === 0) return 'Check the draft in Xero before marking reviewed lines as claimed.';
+  if (!reviewedCount) return 'Select Review on a line to include it in a draft.';
   const total = pushable.filter(isLineReviewed).reduce((sum, line) => sum + Number(line.amount), 0);
-  return `${reviewedCount}/${pushable.length} lines selected · S$${total.toFixed(2)} will push. ${pushable.length - reviewedCount} unchecked stay for later. Claim memos stay TODO.`;
+  return `Draft total: S$${total.toFixed(2)}. ${reviewedCount < pushable.length ? 'Unreviewed lines stay here for later.' : 'All remaining lines included.'}`;
+}
+
+function invoicePushLabel(reviewedCount) {
+  return invoicePushInFlight ? 'Pushing…' : `Push reviewed to Xero draft (${reviewedCount})`;
+}
+
+function bindClaimButton(button, scope, getCount, onClick) {
+  button._updateCount = () => {
+    if (button.ariaBusy === 'true') return;
+    const count = getCount();
+    button.disabled = count === 0;
+    button.textContent = `Mark claimed · ${scope} (${count})`;
+  };
+  button._updateCount();
+  button.addEventListener('click', onClick);
 }
 
 function invoiceSectionMeta(bucket, lines, total) {
-  const { pushable } = bucketReviewState(bucket);
-  const reviewedCount = pushable.filter(isLineReviewed).length;
+  const { pushable, reviewedCount } = bucketReviewState(bucket);
   const pushedCount = lines.filter(line => rememberedInvoiceIDForItem(line)).length;
   const amount = `S$${total.toFixed(2)}`;
-  if (pushedCount) return `${lines.length} items · ${amount} · ${pushedCount} pushed · ${reviewedCount}/${pushable.length} remaining reviewed`;
-  if (pushable.length === 0) return `${lines.length} items · ${amount}`;
+  const summary = `${lines.length} item${lines.length === 1 ? '' : 's'} · ${amount}`;
+  if (pushedCount) return `${summary} · ${pushedCount} pushed${pushable.length ? ` · ${reviewedCount}/${pushable.length} remaining reviewed` : ''}`;
+  if (pushable.length === 0) return summary;
   if (pushable.length === lines.length) {
-    return `${pushable.length} bill lines · ${amount} · ${reviewedCount}/${pushable.length} reviewed`;
+    return `${pushable.length} bill line${pushable.length === 1 ? '' : 's'} · ${amount} · ${reviewedCount}/${pushable.length} reviewed`;
   }
   return `${lines.length} items · ${pushable.length} eligible · ${amount} · ${reviewedCount}/${pushable.length} reviewed`;
 }
@@ -850,8 +865,8 @@ function invoiceRemarkHtml(line) {
 function invoiceMemoRemarkHtml(line) {
   return `
     <div class="inv-description-stack">
-      <div class="inv-cell-editable inv-description-memo" data-field="description" title="Double-click memo to edit">${invoiceMemoHtml(line)}</div>
-      <div class="inv-cell-editable inv-description-remark" data-field="remark" title="Double-click remark to edit">${invoiceRemarkHtml(line)}</div>
+      <div class="inv-cell-editable inv-description-memo" data-field="description" data-label="Memo" title="Double-click memo to edit">${invoiceMemoHtml(line)}</div>
+      <div class="inv-cell-editable inv-description-remark" data-field="remark" data-label="Remark" title="Double-click remark to edit">${invoiceRemarkHtml(line)}</div>
     </div>`;
 }
 
@@ -891,13 +906,13 @@ function renderInvoiceLineRow(line, accounts) {
           ${invoiceID ? `<a class="inv-source-link" href="https://go.xero.com/AccountsPayable/Edit.aspx?InvoiceID=${encodeURIComponent(invoiceID)}" target="_blank" rel="noopener noreferrer">Draft pushed</a>` : ''}
         </div>
       </td>
-      <td class="inv-cell-editable inv-cell-date" data-label="Date" data-field="date" data-input="text" title="Tap to edit"><span class="inv-cell-text">${escapeHtml(line.date || '—')}</span></td>
+      <td class="inv-cell-editable inv-cell-date" data-label="Date" data-field="date" data-input="text" title="Edit date"><span class="inv-cell-text">${escapeHtml(line.date || '—')}</span></td>
       <td class="inv-cell-payee" data-label="${partyLabel}"><span class="inv-description-payee">${escapeHtml(party)}</span></td>
       <td class="inv-cell-memo" data-label="Memo">${invoiceMemoRemarkHtml(line)}</td>
-      <td class="inv-cell-editable inv-cell-account" data-label="Account" data-field="accountCode" data-input="select" title="Tap to edit"><span class="inv-cell-text">${escapeHtml(accountLabel(line.accountCode, accounts))}</span></td>
-      <td class="inv-cell-editable inv-cell-type" data-label="Type" data-field="section" data-input="type" title="Tap to edit"><span class="inv-cell-text">${escapeHtml(BUCKET_LABEL[section])}</span></td>
-      <td class="inv-cell-editable inv-cell-tax" data-label="Tax" data-field="taxType" data-input="select" title="Tap to edit">${taxTypeCellHtml(deriveTaxType(line))}</td>
-      <td class="num inv-cell-editable inv-cell-amount" data-label="Amount" data-field="amount" data-input="text" title="${line.fxEstimate ? 'Estimated from a foreign currency — confirm the posted SGD amount. ' : ''}Tap to edit"><span class="inv-cell-text">${invoiceAmountText(line)}</span></td>
+      <td class="inv-cell-editable inv-cell-account" data-label="Account" data-field="accountCode" data-input="select" title="Choose account"><span class="inv-cell-text">${escapeHtml(accountLabel(line.accountCode, accounts))}</span></td>
+      <td class="inv-cell-editable inv-cell-type" data-label="Type" data-field="section" data-input="type" title="Choose bill type"><span class="inv-cell-text">${escapeHtml(BUCKET_LABEL[section])}</span></td>
+      <td class="inv-cell-editable inv-cell-tax" data-label="Tax" data-field="taxType" data-input="select" title="Choose tax code">${taxTypeCellHtml(deriveTaxType(line))}</td>
+      <td class="num inv-cell-editable inv-cell-amount" data-label="Amount" data-field="amount" data-input="text" title="${line.fxEstimate ? 'Estimated from a foreign currency — confirm the posted SGD amount. ' : ''}Edit amount"><span class="inv-cell-text">${invoiceAmountText(line)}</span></td>
     </tr>${invalidated ? renderInvoiceStaleNoteRow() : ''}`;
 }
 
@@ -913,16 +928,15 @@ function renderInvoiceSection(bucket, lines, accounts) {
   const collapsed = Boolean(loadSectionCollapsedState()[bucket]);
   const rowsHtml = lines.map((line) => renderInvoiceLineRow(line, accounts)).join('');
   const { reviewedCount } = bucketReviewState(bucket);
-  const checkedCount = pushableBucketLines(bucket).filter(line => isLineReviewed(line) && rememberedInvoiceIDForItem(line)).length;
   const noteClass = !reviewedCount ? 'invoice-doc-note invoice-doc-note-warn' : 'invoice-doc-note';
   const stampKeys = leftoverDraftStampKeys(lines);
   const stampBtn = stampKeys.length
     ? `<button type="button" class="btn-secondary invoice-clear-stamps-btn" data-bucket="${bucket}">Clear stale draft stamps</button>`
     : '';
   const pushActions = pushableBucketLines(bucket).length > 0
-    ? `<button type="button" class="btn-primary invoice-push-btn" data-bucket="${bucket}" ${reviewedCount && !invoicePushInFlight ? '' : 'disabled'}>${invoicePushInFlight ? 'Pushing…' : `Push checked to Xero (${reviewedCount}) · draft`}</button>
-          <button type="button" class="btn-secondary invoice-download-btn" data-bucket="${bucket}">Download receipts PDF</button>
-          <button type="button" class="btn-secondary invoice-claim-checked-btn" data-bucket="${bucket}" ${checkedCount ? '' : 'disabled'}>Mark checked pushed lines as claimed</button>
+    ? `<button type="button" class="btn-primary invoice-push-btn" data-bucket="${bucket}" ${reviewedCount && !invoicePushInFlight ? '' : 'disabled'}>${invoicePushLabel(reviewedCount)}</button>
+          <button type="button" class="btn-secondary invoice-download-btn" data-bucket="${bucket}">Download ${BUCKET_LABEL[bucket]} receipts PDF</button>
+          <button type="button" class="btn-secondary invoice-claim-checked-btn" data-bucket="${bucket}" title="Only reviewed lines already pushed to Xero" disabled></button>
           <span class="${noteClass}">${escapeHtml(invoicePushNote(bucket))}</span>`
     : '';
   const actionsHtml = (pushActions || stampBtn)
@@ -961,7 +975,7 @@ function renderInvoiceSection(bucket, lines, accounts) {
                 <th class="col-actions">Actions</th>
                 <th class="col-date">Date</th>
                 <th class="col-payee">${invoicePartyDisplay === 'source' ? 'Source' : 'Destination'}</th>
-                <th class="col-memo">Memo</th>
+                <th class="col-memo">Memo <span class="inv-edit-hint">Double-click to edit</span></th>
                 <th class="col-account">Account</th>
                 <th class="col-type">Type</th>
                 <th class="col-tax">Tax</th>
@@ -998,9 +1012,10 @@ function commitActiveInvoiceEdit() {
 }
 
 function attachTextEditCell(cell, line, field, {
-  inputType = 'text', inputAttrs = '', format, parse, displayHtml, editOnDoubleClick = false,
+  inputType = 'text', inputAttrs = '', format, displayHtml, editOnDoubleClick = false,
 }) {
   const renderDisplay = () => {
+    if (cell.contains(document.activeElement)) cell.focus({ preventScroll: true });
     cell.classList.remove('is-editing');
     if (displayHtml) {
       cell.innerHTML = displayHtml(line);
@@ -1022,20 +1037,40 @@ function attachTextEditCell(cell, line, field, {
     cell.classList.add('is-editing');
     const original = line[field];
     const editValue = inputType === 'number' ? Number(original).toFixed(2) : (original ?? '');
-    cell.innerHTML = `
+    const label = escapeHtml(cell.dataset.label);
+    const desktopText = inputType === 'text' && window.matchMedia('(min-width: 701px)').matches;
+    // Keep wrapped text in the layout under the desktop editor so a long row
+    // doesn't collapse as soon as it gets focus.
+    if (!desktopText) cell.replaceChildren();
+    cell.insertAdjacentHTML('beforeend', `
       <div class="inv-edit-wrap">
-        <input type="${inputType}" class="inv-edit-input" value="${escapeHtml(String(editValue))}" ${inputAttrs}>
+        ${desktopText
+          ? `<span class="inv-edit-label">${label}</span><textarea class="inv-edit-input" rows="2" aria-label="${label}"></textarea>`
+          : `<input type="${inputType}" class="inv-edit-input" aria-label="${label}" ${inputAttrs}>`}
         <div class="inv-edit-actions">
           <button type="button" class="inv-edit-confirm" title="Save">Save</button>
           <button type="button" class="inv-edit-cancel">Cancel</button>
         </div>
-      </div>`;
+      </div>`);
     const input = cell.querySelector('.inv-edit-input');
+    input.value = editValue;
+    const initialValue = input.value;
     input.focus();
     if (inputType !== 'date') input.select();
 
-    const commit = () => {
-      const parsed = parse ? parse(input.value) : input.value;
+    const commit = ({ explicit = false } = {}) => {
+      if (!input.validity.valid) {
+        if (explicit) input.reportValidity();
+        else {
+          cancel();
+          showStatus('error', `${cell.dataset.label} not saved. ${input.validationMessage}`);
+        }
+        return;
+      }
+      // Pasted line breaks become spaces in the single-line export. Don't
+      // rewrite a pre-existing multi-line memo just because it was opened.
+      const parsed = input.value === initialValue ? original
+        : inputType === 'number' ? input.valueAsNumber : input.value.replace(/\n/g, ' ');
       const changed = parsed !== original;
       line[field] = parsed;
       if (changed) {
@@ -1055,31 +1090,65 @@ function attachTextEditCell(cell, line, field, {
     cell._cancelEdit = cancel;
     cell._commitEdit = commit;
 
+    // Safari doesn't focus a clicked button. Keep the field focused until
+    // the click, otherwise blur can save an edit before Cancel runs.
+    cell.querySelector('.inv-edit-actions').addEventListener('mousedown', e => e.preventDefault());
     cell.querySelector('.inv-edit-confirm').addEventListener('click', (e) => {
       e.stopPropagation();
-      commit();
+      commit({ explicit: true });
     });
     cell.querySelector('.inv-edit-cancel').addEventListener('click', (e) => {
       e.stopPropagation();
       cancel();
     });
-    input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+    const editor = cell.querySelector('.inv-edit-wrap');
+    editor.addEventListener('keydown', (e) => {
+      if (e.isComposing) return;
+      if (e.key === 'Enter' && e.target === input) {
         e.preventDefault();
-        commit();
+        commit({ explicit: true });
       } else if (e.key === 'Escape') {
         e.preventDefault();
         cancel();
       }
     });
-    input.addEventListener('blur', () => {
+    editor.addEventListener('focusout', () => {
       window.setTimeout(() => {
-        if (cell.classList.contains('is-editing') && !cell.contains(document.activeElement)) commit();
+        if (editor.isConnected && !editor.contains(document.activeElement)) commit();
       }, 0);
     });
   };
 
   renderDisplay();
+}
+
+function openInvoiceSelect(cell, options, renderDisplay, onCommit) {
+  const desktop = window.matchMedia('(min-width: 701px)').matches;
+  // Desktop keeps the wrapped label visible under the native picker.
+  if (!desktop) cell.replaceChildren();
+  cell.insertAdjacentHTML('beforeend', `<select class="inv-edit-select" aria-label="${escapeHtml(cell.dataset.label)}">${options}</select>`);
+  const select = cell.querySelector('select');
+  const finish = (save) => {
+    if (activeInvoiceEditCell !== cell || !select.isConnected) return;
+    activeInvoiceEditCell = null;
+    if (select === document.activeElement) cell.focus({ preventScroll: true });
+    if (save) onCommit(select.value);
+    else renderDisplay();
+  };
+  cell._commitEdit = () => finish(true);
+  cell._cancelEdit = () => finish(false);
+  select.addEventListener('change', cell._commitEdit);
+  select.addEventListener('blur', () => window.setTimeout(() => finish(true), 0));
+  // The open native menu consumes keydown. On dismissal the select still
+  // gets keyup, even if the selected value didn't change.
+  select.addEventListener('keyup', (e) => {
+    if (e.key === 'Escape') finish(false);
+    if (e.key === 'Tab') finish(true);
+  });
+  select.focus();
+  if (desktop && navigator.userActivation?.isActive) {
+    try { select.showPicker?.(); } catch { /* Embedded browsers can require a second click. */ }
+  }
 }
 
 function attachAccountEditCell(cell, line, accounts) {
@@ -1102,17 +1171,12 @@ function attachAccountEditCell(cell, line, accounts) {
     const options = listed
       .map((a) => `<option value="${escapeHtml(a.code)}" ${a.code === line.accountCode ? 'selected' : ''}>${escapeHtml(accountLabel(a.code, accounts))}</option>`)
       .join('');
-    cell.innerHTML = `<select class="inv-edit-select">${options}</select>`;
-    const select = cell.querySelector('.inv-edit-select');
-    select.focus();
     const originalCode = line.accountCode;
-    const commit = () => {
-      const nextCode = select.value;
+    openInvoiceSelect(cell, options, renderDisplay, (nextCode) => {
       const prevSection = getLineSection(line);
       const changed = nextCode !== originalCode;
       line.accountCode = nextCode;
       if (changed) saveInvoiceEdit(line.id, { accountCode: line.accountCode });
-      activeInvoiceEditCell = null;
       if (TRANSPORT_CODES.includes(line.accountCode) && getLineSection(line) !== 'transport') {
         setLineSection(line, 'transport');
         renderInvoiceEditor();
@@ -1129,23 +1193,6 @@ function attachAccountEditCell(cell, line, accounts) {
       renderDisplay();
       if (getLineSection(line) !== prevSection) renderInvoiceEditor();
       else updateSectionHeaders();
-    };
-    cell._cancelEdit = () => {
-      activeInvoiceEditCell = null;
-      renderDisplay();
-    };
-    cell._commitEdit = commit;
-    select.addEventListener('change', commit);
-    select.addEventListener('blur', () => {
-      window.setTimeout(() => {
-        if (cell.classList.contains('is-editing')) commit();
-      }, 0);
-    });
-    select.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cell._cancelEdit();
-      }
     });
   };
 
@@ -1169,17 +1216,12 @@ function attachTaxTypeEditCell(cell, line) {
     const options = taxTypes
       .map((t) => `<option value="${escapeHtml(t.taxType)}" ${t.taxType === current ? 'selected' : ''}>${escapeHtml(taxTypeLabel(t.taxType, taxTypes))}</option>`)
       .join('');
-    cell.innerHTML = `<select class="inv-edit-select">${options}</select>`;
-    const select = cell.querySelector('.inv-edit-select');
-    select.focus();
-    const commit = () => {
-      const next = select.value;
+    openInvoiceSelect(cell, options, renderDisplay, (next) => {
       const prevSection = getLineSection(line);
       const changed = next !== current;
       line.taxType = next;
       line.gstShown = next === 'INPUTY24';
       if (changed) saveInvoiceEdit(line.id, { taxType: line.taxType, gstShown: line.gstShown });
-      activeInvoiceEditCell = null;
       if (getLineSection(line) !== lineBucket(line)) {
         line.section = lineBucket(line);
         saveInvoiceEdit(line.id, { section: line.section });
@@ -1188,23 +1230,6 @@ function attachTaxTypeEditCell(cell, line) {
       if (getLineSection(line) !== prevSection) renderInvoiceEditor();
       else renderDisplay();
       updateSectionHeaders();
-    };
-    cell._cancelEdit = () => {
-      activeInvoiceEditCell = null;
-      renderDisplay();
-    };
-    cell._commitEdit = commit;
-    select.addEventListener('change', commit);
-    select.addEventListener('blur', () => {
-      window.setTimeout(() => {
-        if (cell.classList.contains('is-editing')) commit();
-      }, 0);
-    });
-    select.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cell._cancelEdit();
-      }
     });
   };
 
@@ -1227,34 +1252,12 @@ function attachTypeEditCell(cell, line) {
     const options = INVOICE_BUCKETS
       .map((b) => `<option value="${b}" ${b === current ? 'selected' : ''}>${escapeHtml(BUCKET_LABEL[b])}</option>`)
       .join('');
-    cell.innerHTML = `<select class="inv-edit-select">${options}</select>`;
-    const select = cell.querySelector('.inv-edit-select');
-    select.focus();
-    const commit = () => {
-      const next = select.value;
-      activeInvoiceEditCell = null;
+    openInvoiceSelect(cell, options, renderDisplay, (next) => {
       if (next !== getLineSection(line)) {
         setLineSection(line, next);
         renderInvoiceEditor();
       } else {
         renderDisplay();
-      }
-    };
-    cell._cancelEdit = () => {
-      activeInvoiceEditCell = null;
-      renderDisplay();
-    };
-    cell._commitEdit = commit;
-    select.addEventListener('change', commit);
-    select.addEventListener('blur', () => {
-      window.setTimeout(() => {
-        if (cell.classList.contains('is-editing')) commit();
-      }, 0);
-    });
-    select.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        cell._cancelEdit();
       }
     });
   };
@@ -1286,12 +1289,16 @@ function attachInvoiceRowEditors(tr, line, accounts) {
   attachTaxTypeEditCell(tr.querySelector('[data-field="taxType"]'), line);
   attachTextEditCell(tr.querySelector('[data-field="amount"]'), line, 'amount', {
     inputType: 'number',
-    inputAttrs: 'step="0.01" min="0"',
+    inputAttrs: 'step="0.01" min="0" required',
     format: (v) => invoiceAmountText(line, v),
-    parse: (v) => {
-      const n = Number(v);
-      return Number.isFinite(n) ? n : 0;
-    },
+  });
+  tr.querySelectorAll('.inv-cell-editable').forEach(cell => {
+    cell.tabIndex = 0;
+    cell.addEventListener('keydown', event => {
+      if (event.target !== cell || event.key !== 'Enter') return;
+      event.preventDefault();
+      (cell.ondblclick || cell.onclick)();
+    });
   });
   tr.querySelector('.inv-preview-btn').addEventListener('click', (e) => {
     e.stopPropagation();
@@ -1416,10 +1423,9 @@ function updateSectionHeaders() {
     const pushBtn = section.querySelector('.invoice-push-btn');
     if (pushBtn) {
       pushBtn.disabled = invoicePushInFlight || reviewedCount === 0;
-      pushBtn.textContent = invoicePushInFlight ? 'Pushing…' : `Push checked to Xero (${reviewedCount}) · draft`;
+      pushBtn.textContent = invoicePushLabel(reviewedCount);
     }
-    const claimBtn = section.querySelector('.invoice-claim-checked-btn');
-    if (claimBtn) claimBtn.disabled = !pushableBucketLines(bucket).some(line => isLineReviewed(line) && rememberedInvoiceIDForItem(line));
+    section.querySelectorAll('.invoice-claim-checked-btn, [data-action="mark-checked-claimed"]').forEach(btn => btn._updateCount());
     const note = section.querySelector('.invoice-doc-note');
     if (note) {
       note.textContent = invoicePushNote(bucket);
@@ -1447,7 +1453,9 @@ function bindInvoiceSectionEvents() {
     }
     const claimBtn = section.querySelector('.invoice-claim-checked-btn');
     if (claimBtn) {
-      claimBtn.addEventListener('click', () => markCheckedSectionClaimed(bucket, claimBtn));
+      bindClaimButton(claimBtn, `all ${BUCKET_LABEL[bucket]} drafts`,
+        () => pushableBucketLines(bucket).filter(line => isLineReviewed(line) && rememberedInvoiceIDForItem(line)).length,
+        () => markCheckedSectionClaimed(bucket, claimBtn));
     }
     const clearStampsBtn = section.querySelector('.invoice-clear-stamps-btn');
     if (clearStampsBtn) {
@@ -2152,13 +2160,13 @@ async function markLineItemGroupsClaimed(groups, bucket) {
 
 async function markCheckedLineItemsClaimed(bucket, lineItems, btn, { payload = null, invoiceID = '' } = {}) {
   if (lineItems.length === 0) {
-    showStatus('error', `No checked ${BUCKET_LABEL[bucket]} lines to mark claimed.`);
+    showStatus('error', `No reviewed ${BUCKET_LABEL[bucket]} lines to mark claimed.`);
     return;
   }
-  const originalText = btn?.textContent;
   if (btn) {
+    btn.ariaBusy = 'true';
     btn.disabled = true;
-    btn.textContent = 'Marking...';
+    btn.textContent = 'Marking…';
   }
   try {
     const { groups, missing } = invoiceID
@@ -2172,12 +2180,12 @@ async function markCheckedLineItemsClaimed(bucket, lineItems, btn, { payload = n
     await markLineItemGroupsClaimed(groups, bucket);
     if (payload && lineItems.length >= (payload.lineItems || []).length) clearLastPushResult();
     await refreshInvoicesView({ showLoading: false });
-    if (btn) btn.textContent = 'Marked checked';
+    if (btn) btn.textContent = 'Marked as claimed';
   } catch (err) {
     showStatus('error', `Could not mark claimed: ${err instanceof Error ? err.message : String(err)}`);
     if (btn) {
-      btn.disabled = false;
-      btn.textContent = originalText || 'Mark checked as claimed';
+      btn.ariaBusy = 'false';
+      btn._updateCount();
     }
   }
 }
@@ -2212,7 +2220,7 @@ function bindPushResultActions(bucket, data, payload) {
     if (row) row.closest('details').open = true;
     (row?.querySelector('.inv-review-btn') || invoicesRefreshBtn)?.focus();
     showStatus('success', nextLine
-      ? 'New draft ready. Review the remaining lines, then push checked lines to Xero. Previous drafts are kept below.'
+      ? 'New draft ready. Review the remaining lines, then push them to Xero. Previous drafts are kept below.'
       : 'New draft ready. No unpushed lines remain in this section. Add or link more receipts, then refresh. Previous drafts are kept below.');
   });
   const downloadBtn = container.querySelector('[data-action="download-receipts-pdf"]');
@@ -2221,7 +2229,9 @@ function bindPushResultActions(bucket, data, payload) {
   }
   const markBtn = container.querySelector('[data-action="mark-checked-claimed"]');
   if (markBtn) {
-    markBtn.addEventListener('click', () => markCheckedClaimed(data, payload, bucket, markBtn));
+    bindClaimButton(markBtn, 'this draft',
+      () => checkedClaimLineItems(bucket, payload).length,
+      () => markCheckedClaimed(data, payload, bucket, markBtn));
   }
 }
 
@@ -2239,7 +2249,6 @@ function showSectionPushResult(bucket, data, warnings, payload, { persist = true
     ? `https://go.xero.com/AccountsPayable/Edit.aspx?InvoiceID=${encodeURIComponent(data.invoiceID)}`
     : data.url || '#';
   const invoiceLabel = data.invoiceNumber ? ` ${data.invoiceNumber}` : '';
-  const checkedCount = checkedClaimLineItems(bucket, payload).length;
   const html = `
     <div class="${resultClass}">
       <h3 class="invoice-result-title">Draft bill${escapeHtml(invoiceLabel)} created in Xero</h3>
@@ -2247,8 +2256,8 @@ function showSectionPushResult(bucket, data, warnings, payload, { persist = true
       <div class="invoice-result-actions">
         <a class="btn-primary invoice-result-link" href="${escapeHtml(xeroUrl)}" target="_blank" rel="noopener">Open draft in Xero</a>
         <button type="button" class="btn-secondary" data-action="new-draft">Start new draft</button>
-        <button type="button" class="btn-secondary" data-action="download-receipts-pdf">Download receipts PDF</button>
-        <button type="button" class="btn-primary" data-action="mark-checked-claimed">Mark ${checkedCount || 'checked'} as claimed</button>
+        <button type="button" class="btn-secondary" data-action="download-receipts-pdf">Download this draft’s receipts PDF</button>
+        <button type="button" class="btn-primary" data-action="mark-checked-claimed" title="Only reviewed lines in this draft" disabled></button>
       </div>
       ${attachments.length ? `<ul class="attach-list">${attachments.map((a) => `<li>${escapeHtml(a.name)} - ${escapeHtml(a.status)}</li>`).join('')}</ul>` : '<p class="attach-list">No attachments were uploaded.</p>'}
       ${warnings.length ? `<ul class="attach-list">${warnings.map((w) => `<li>Warning: ${escapeHtml(w)}</li>`).join('')}</ul>` : ''}
@@ -2288,11 +2297,12 @@ function invoicePushSummary(bucket, lines) {
   const receiptCount = new Set(lines.map((line) => line.receiptKey)).size;
   const lineLabel = lines.length === 1 ? '1 line' : `${lines.length} lines`;
   const receiptLabel = receiptCount === 1 ? '1 receipt' : `${receiptCount} receipts`;
+  const remaining = bucketReviewState(bucket).pushable.filter(line => !isLineReviewed(line)).length;
   return [
     `${lineLabel} · S$${total.toFixed(2)} → Soon Yin Jie (${BUCKET_LABEL[bucket]})`,
-    `Only checked, not-yet-pushed lines are included. ${bucketReviewState(bucket).pushable.filter(line => !isLineReviewed(line)).length} unchecked lines stay available for later.`,
+    `Only reviewed lines not yet pushed are included. ${remaining} unreviewed ${remaining === 1 ? 'line stays' : 'lines stay'} available for later.`,
     `Attempts Xero attachment and prepares a downloadable ${receiptLabel} PDF in this list order; line descriptions include receipt page references.`,
-    'TODO memos change in the selected backend only when you click Mark checked as claimed.',
+    'TODO memos change only when you mark the lines as claimed.',
   ].join('\n');
 }
 

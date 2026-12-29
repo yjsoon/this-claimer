@@ -239,8 +239,7 @@
       </div>
 
       <p class="invoices-intro">
-        Ready-to-claim items grouped into the three Xero bills. If a line is still here, it is not claimed:
-        pushing a draft leaves memos as <strong>TODO</strong> until you mark checked lines claimed.
+        If a line is still here, it is not claimed. Review lines to draft a Xero bill. Memos stay <strong>TODO</strong> until you mark the lines as claimed.
       </p>
 
       <div id="invoicesLoading" class="invoices-loading" hidden aria-live="polite">
@@ -351,7 +350,7 @@
   </dialog>
 
   <!-- Receipt Preview Modal -->
-  <div id="previewOverlay" class="preview-overlay">
+  <div id="previewOverlay" class="preview-overlay" role="dialog" aria-modal="true" aria-labelledby="previewFilename" tabindex="-1">
     <div class="preview-backdrop"></div>
     <div class="preview-container">
       <div class="preview-header">

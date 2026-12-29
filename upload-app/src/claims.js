@@ -360,7 +360,7 @@ export async function loadReceipts() {
         const purpose = (r.taggedPurpose || '').trim();
         const titleLabel = vendor && purpose ? `${vendor} - ${purpose}` : (vendor || purpose);
         const sgdLabel = taggedSgdApprox !== null
-          ? `S$${taggedSgdApprox.toFixed(2)}${taggedSgdApproxPlus325 !== null ? ` (S$${taggedSgdApproxPlus325.toFixed(2)})` : ''}`
+          ? `≈ S$${taggedSgdApprox.toFixed(2)}${taggedSgdApproxPlus325 !== null ? `<span class="receipt-surcharge">+3.25%: S$${taggedSgdApproxPlus325.toFixed(2)}</span>` : ''}`
           : '';
 
         const primaryAmountBadge = taggedAmount !== null
@@ -415,9 +415,9 @@ export async function loadReceipts() {
         return `
           <li data-key="${escapeHtml(r.key)}" data-name="${escapeHtml(name)}"
               data-linked="">
-            <span class="select-indicator receipt-selector" aria-hidden="true">
+            <button type="button" class="select-indicator receipt-selector" role="checkbox" aria-checked="false" aria-label="Select ${escapeHtml(name)}">
               <span class="checkmark">✓</span>
-            </span>
+            </button>
             <div class="receipt-info">
               <span class="receipt-name">${escapeHtml(primaryTitle)}</span>
               ${subLine}
@@ -425,7 +425,7 @@ export async function loadReceipts() {
             </div>
             <div class="receipt-actions">
               <div class="receipt-meta">
-                <span class="receipt-date ${dateDisplay.className}" title="${escapeHtml(dateDisplay.title)}">${dateDisplay.text}</span>
+                <button type="button" class="receipt-date ${dateDisplay.className}" title="${escapeHtml(dateDisplay.title)}. Click to edit" aria-label="Edit receipt date: ${dateDisplay.text}">${dateDisplay.text}</button>
                 ${primaryAmountBadge}
               </div>
               <button class="link-btn" title="Link to claim" aria-label="Link to claim">
@@ -1223,26 +1223,18 @@ function rejectMatchSuggestion(suggestion) {
 
 function changeMatchSuggestion(suggestion) {
   if (!suggestion || matchAcceptInFlight) return;
-  const candidateKeys = [
-    suggestion.receipt.key,
-    ...suggestion.alternatives.map((alt) => alt.receipt.key),
-  ];
   startClaimLinkFlow(suggestion.claim.id);
   selectedReceiptKeys = new Set([suggestion.receipt.key]);
   applyLinkingHighlights();
 
-  // Candidates share a date, and the list is date-sorted, so they already sit
-  // together; scroll the suggested one into view rather than reordering the list.
-  if (receiptList && candidateKeys.length > 0) {
-    const target = receiptList.querySelector(`li[data-key="${CSS.escape(suggestion.receipt.key)}"]`);
-    if (target && window.innerWidth > 700) {
-      target.scrollIntoView({ block: 'nearest' });
-    }
-  }
-
   if (window.innerWidth <= 700) {
     switchTab('receipts');
     scrollTabToggleIntoView();
+  } else {
+    // At the viewport edge the fixed linking bar covers the selected row.
+    const target = receiptList.querySelector(`li[data-key="${CSS.escape(suggestion.receipt.key)}"]`);
+    target?.scrollIntoView({ block: 'center' });
+    target?.querySelector('.receipt-selector').focus({ preventScroll: true });
   }
 }
 
@@ -1362,7 +1354,7 @@ function updateActionBar() {
   const selectionCount = selectedReceiptKeys.size;
   confirmSelection.disabled = selectionCount === 0;
   actionText.textContent = selectionCount === 0
-    ? 'Tick the receipt(s) for this claim'
+    ? 'Select one or more receipts for this claim'
     : `${selectionCount} receipt${selectionCount === 1 ? '' : 's'} selected`;
 }
 
@@ -1420,10 +1412,12 @@ function applyLinkingHighlights() {
     li.classList.toggle('show-selector', pickingForClaim);
     li.classList.toggle('checked', isChecked);
     li.classList.toggle('source-selected', isSource);
+    li.querySelector('.receipt-selector').setAttribute('aria-checked', String(isChecked));
     const linkBtn = li.querySelector('.link-btn');
     if (linkBtn) {
-      const label = pickingForClaim ? 'Preview' : 'Link';
-      const description = pickingForClaim ? 'Preview receipt' : 'Link to claim';
+      const label = isSource ? 'Linking' : pickingForClaim ? 'Preview' : 'Link';
+      const description = isSource ? 'Linking this receipt' : pickingForClaim ? 'Preview receipt' : 'Link to claim';
+      linkBtn.disabled = isSource;
       linkBtn.title = description;
       linkBtn.setAttribute('aria-label', description);
       const text = linkBtn.querySelector('.icon-btn-label');
@@ -1431,29 +1425,22 @@ function applyLinkingHighlights() {
     }
   });
 
-  todoList.querySelectorAll('.claim-link-btn').forEach((linkBtn) => {
-    const selecting = linkingSource === 'receipt';
-    const selected = selecting && selectedClaimIds.has(linkBtn.closest('.todo-item')?.dataset.claimId);
-    const label = !selecting ? 'Link' : selected ? 'Deselect' : 'Select';
-    const description = !selecting
-      ? 'Link receipts to this claim'
-      : selected
-        ? 'Deselect this claim'
-        : 'Select this claim';
-    linkBtn.title = description;
-    linkBtn.setAttribute('aria-label', description);
-    const text = linkBtn.querySelector('.icon-btn-label');
-    if (text) text.textContent = label;
-  });
-
   todoList.querySelectorAll('.todo-item[data-claim-id]').forEach((li) => {
     const claimId = li.dataset.claimId;
-    const isChecked = linkingSource === 'receipt' && selectedClaimIds.has(claimId);
+    const selecting = linkingSource === 'receipt';
+    const isChecked = selecting && selectedClaimIds.has(claimId);
     const isSource = linkingSource === 'claim' && sourceClaimId === claimId;
     li.classList.remove('selected');
-    li.classList.toggle('show-selector', linkingSource === 'receipt');
+    li.classList.toggle('show-selector', selecting);
     li.classList.toggle('checked', isChecked);
     li.classList.toggle('source-selected', isSource);
+    const linkBtn = li.querySelector('.claim-link-btn');
+    const label = selecting ? (isChecked ? 'Deselect' : 'Select') : (isSource ? 'Linking' : 'Link');
+    const description = selecting ? `${label} this claim` : (isSource ? 'Linking this claim' : 'Link receipts to this claim');
+    linkBtn.disabled = isSource;
+    linkBtn.title = description;
+    linkBtn.setAttribute('aria-label', description);
+    linkBtn.querySelector('.icon-btn-label').textContent = label;
   });
 
   if (linkingSource === 'claim' && sourceClaimId) {
@@ -1661,8 +1648,7 @@ function renderOutstandingClaims() {
 
   // Attach click handlers for linking
   todoList.querySelectorAll('.todo-item[data-claim-id]').forEach(li => {
-    li.addEventListener('click', (e) => handleClaimClick(e, li));
-    li.querySelector('.claim-link-btn').addEventListener('click', (e) => handleClaimLinkBtnClick(e, li));
+    li.addEventListener('click', () => handleClaimClick(li));
   });
   applyLinkingHighlights();
 }
@@ -1849,27 +1835,9 @@ async function handleDeleteBtnClick(e, li) {
   await deleteReceipt(key);
 }
 
-function handleClaimLinkBtnClick(e, li) {
-  e.stopPropagation();
-  const claimId = li.dataset.claimId;
-
-  if (linkingSource === 'receipt' && sourceReceiptKey) {
-    if (selectedClaimIds.has(claimId)) {
-      selectedClaimIds.delete(claimId);
-    } else {
-      selectedClaimIds.add(claimId);
-    }
-    applyLinkingHighlights();
-    return;
-  }
-
-  startClaimLinkFlow(claimId);
-}
-
 // Handle claim click: toggle target selection while linking from a receipt,
 // otherwise start linking from this claim (the row is the big tap target).
-function handleClaimClick(e, li) {
-  if (e.target.closest('.claim-link-btn')) return;
+function handleClaimClick(li) {
   const claimId = li.dataset.claimId;
   if (linkingSource === 'receipt' && sourceReceiptKey) {
     if (selectedClaimIds.has(claimId)) {
